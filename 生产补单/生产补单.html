@@ -1,0 +1,1476 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>生产补单 · BLACK PAW 黑爪</title>
+<link rel="icon" href="../icon.png">
+<link rel="stylesheet" href="../theme.css">
+<style>
+  :root {
+    --paper: var(--surface);
+    --paper-soft: #F8FAFD;
+    --ink: var(--text);
+    --ink-2: var(--text-secondary);
+    --ink-3: var(--text-muted);
+    --line: var(--border);
+    --accent-weak: var(--accent-soft);
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; }
+  body {
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    color: var(--ink);
+    background: radial-gradient(circle at 12% 0%, rgba(9,105,218,.07), transparent 32%), var(--bg);
+    font-size: 14px; line-height: 1.6;
+  }
+  .wrap { max-width: 1680px; margin: 0 auto; padding: 22px 24px 56px; }
+
+  .hero {
+    display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; flex-wrap: wrap;
+    padding: 22px 24px; border-radius: 14px;
+    background: linear-gradient(135deg, #FFFFFF 0%, #F2F7FE 60%, #EAF2FC 100%);
+    border: 1px solid var(--line); box-shadow: var(--shadow);
+  }
+  .hero h1 { margin: 0; font-size: 24px; letter-spacing: .3px; }
+  .hero .sub { margin: 6px 0 0; color: var(--ink-3); font-size: 13px; max-width: 900px; }
+  .hero-tags { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 12px; }
+  .tag {
+    display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 999px;
+    background: rgba(255,255,255,.78); border: 1px solid var(--line); color: var(--ink-2); font-size: 12px;
+    flex: none; white-space: nowrap;
+  }
+  .tag b { color: var(--accent-text); font-weight: 700; }
+  .tag.warn { background: var(--warning-soft); border-color: var(--warning-border); color: var(--warning-text); }
+  .tag.good { background: var(--positive-soft); border-color: var(--positive-border); color: var(--positive-text); }
+  .hero-side { display: flex; gap: 8px; flex-wrap: wrap; }
+  .btn {
+    border: 1px solid var(--line); background: #fff; color: var(--ink-2); font: inherit; font-size: 13px;
+    padding: 8px 14px; border-radius: 9px; cursor: pointer; white-space: nowrap;
+  }
+  .btn:hover { border-color: var(--accent-soft-strong); color: var(--accent-text); }
+  .btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .btn.primary:hover { background: var(--accent-hover); border-color: var(--accent-hover); color: #fff; }
+  .btn:disabled { opacity: .55; cursor: default; }
+
+  .section { margin-top: 16px; background: var(--paper); border: 1px solid var(--line); border-radius: 12px; box-shadow: 0 6px 18px rgba(31,41,55,.05); }
+  .section-head { padding: 13px 16px; border-bottom: 1px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+  .section-head h2 { margin: 0; font-size: 15px; letter-spacing: .3px; }
+  .section-head .hint { color: var(--ink-3); font-size: 12.5px; }
+  .section-body { padding: 16px; }
+
+  .uploads { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; }
+  @media (max-width: 1280px) { .uploads { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+  @media (max-width: 720px) { .uploads { grid-template-columns: 1fr; } }
+  .src-card {
+    border: 1px solid var(--line); border-radius: 11px; padding: 13px; background: var(--paper-soft);
+    display: grid; gap: 8px; align-content: start; min-height: 158px;
+  }
+  .src-card.done { background: #fff; border-color: var(--positive-border); }
+  .src-card.error { border-color: var(--warning-border); background: var(--warning-soft); }
+  .src-top { display: flex; gap: 9px; align-items: flex-start; }
+  .src-no {
+    width: 22px; height: 22px; flex: none; border-radius: 7px; display: grid; place-items: center;
+    background: var(--accent-weak); color: var(--accent-text); font-size: 12px; font-weight: 700;
+  }
+  .src-title { margin: 0; font-size: 13.5px; font-weight: 700; }
+  .src-sub { margin: 2px 0 0; color: var(--ink-3); font-size: 11.5px; line-height: 1.5; }
+  .src-state { font-size: 12px; color: var(--ink-3); min-height: 34px; word-break: break-all; }
+  .src-state b { color: var(--positive-text); }
+  .src-state .err { color: var(--warning-text); }
+  .bar { height: 5px; border-radius: 999px; background: #E8EEF7; overflow: hidden; display: none; }
+  .bar.on { display: block; }
+  .bar i { display: block; height: 100%; width: 0; background: var(--accent); transition: width .2s ease; }
+  .src-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  .src-actions .btn { padding: 5px 10px; font-size: 12px; }
+
+  .params { display: flex; gap: 14px; flex-wrap: wrap; align-items: flex-end; }
+  .field { display: grid; gap: 5px; }
+  .field label { font-size: 12px; color: var(--ink-3); }
+  .field input {
+    width: 132px; border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px;
+    font: inherit; font-size: 13px; color: var(--ink); background: #fff;
+  }
+  .field input:focus { outline: 2px solid var(--accent-weak); border-color: var(--accent-soft-strong); }
+  .param-note { font-size: 12px; color: var(--ink-3); line-height: 1.7; }
+
+  .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(168px, 1fr)); gap: 12px; }
+  .kpi { border: 1px solid var(--line); border-radius: 11px; padding: 12px 14px; background: var(--paper-soft); }
+  .kpi .k { font-size: 12px; color: var(--ink-3); }
+  .kpi .v { font-size: 22px; font-weight: 700; margin-top: 3px; letter-spacing: .3px; }
+  .kpi .u { font-size: 12px; color: var(--ink-3); font-weight: 400; margin-left: 3px; }
+  .kpi.hl { background: var(--accent-weak); border-color: var(--accent-soft-strong); }
+  .kpi.warn { background: var(--warning-soft); border-color: var(--warning-border); }
+  .kpi.warn .v { color: var(--warning-text); }
+
+  .toolbar { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-bottom: 12px; }
+  .search {
+    flex: 1 1 280px; min-width: 220px; display: flex; align-items: center; gap: 8px;
+    border: 1px solid var(--line); border-radius: 999px; padding: 7px 14px; background: var(--paper-soft);
+  }
+  .search input { flex: 1; border: 0; outline: 0; background: transparent; font: inherit; color: var(--ink); }
+  .search svg { width: 15px; height: 15px; color: var(--ink-3); flex: none; }
+  select.sel {
+    border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font: inherit; font-size: 13px;
+    background: #fff; color: var(--ink); max-width: 200px;
+  }
+  .check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: var(--ink-2); cursor: pointer; }
+  .check input { width: 15px; height: 15px; accent-color: var(--accent); }
+
+  .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; max-height: 72vh; }
+  table { border-collapse: collapse; width: 100%; min-width: 1360px; font-size: 12.5px; background: #fff; }
+  thead th {
+    position: sticky; top: 0; z-index: 2; background: #F3F7FD; color: var(--ink-2); font-weight: 700;
+    text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
+  }
+  thead th.left { text-align: left; }
+  tbody td { padding: 8px 10px; border-bottom: 1px solid #EEF3FA; text-align: right; white-space: nowrap; }
+  tbody td.left { text-align: left; }
+  tbody tr { cursor: pointer; }
+  tbody tr:hover { background: #F7FAFF; }
+  tbody tr.short td.short { color: var(--warning-text); font-weight: 700; }
+  .pill { display: inline-block; padding: 1px 8px; border-radius: 999px; font-size: 11px; border: 1px solid; }
+  .pill.normal { background: var(--positive-soft); border-color: var(--positive-border); color: var(--positive-text); }
+  .pill.stop { background: var(--warning-soft); border-color: var(--warning-border); color: var(--warning-text); }
+  .pill.pause { background: var(--accent-weak); border-color: var(--accent-soft-strong); color: var(--accent-text); }
+  .name { max-width: 330px; overflow: hidden; text-overflow: ellipsis; }
+  .muted { color: var(--ink-3); }
+  .num-sub { display: block; font-size: 10.5px; color: var(--ink-3); font-weight: 400; margin-top: 1px; }
+
+  .empty { padding: 44px 20px; text-align: center; color: var(--ink-3); border: 1px dashed var(--border-strong); border-radius: 10px; }
+  .warn-list { display: grid; gap: 7px; }
+  .warn-item { font-size: 12.5px; color: var(--ink-2); background: var(--warning-soft); border: 1px solid var(--warning-border); border-radius: 8px; padding: 8px 11px; }
+  .warn-item b { color: var(--warning-text); }
+  .ok-item { font-size: 12.5px; color: var(--ink-2); background: var(--positive-soft); border: 1px solid var(--positive-border); border-radius: 8px; padding: 8px 11px; }
+  .ok-item b { color: var(--positive-text); }
+
+  .method { display: grid; gap: 9px; font-size: 12.8px; color: var(--ink-2); }
+  .method ol { margin: 0; padding-left: 20px; display: grid; gap: 5px; }
+  .method code { background: var(--paper-soft); border: 1px solid var(--line); border-radius: 5px; padding: 1px 5px; font-size: 12px; }
+
+  .mask { position: fixed; inset: 0; background: rgba(19,32,51,.38); opacity: 0; pointer-events: none; transition: opacity .2s ease; z-index: 60; }
+  .mask.on { opacity: 1; pointer-events: auto; }
+  .drawer {
+    position: fixed; top: 0; right: 0; height: 100%; width: min(720px, 94vw); background: var(--paper);
+    box-shadow: -18px 0 48px rgba(19,32,51,.18); transform: translateX(102%); transition: transform .24s ease;
+    z-index: 61; display: grid; grid-template-rows: auto 1fr;
+  }
+  .drawer.on { transform: translateX(0); }
+  .drawer-head { padding: 18px 22px; border-bottom: 1px solid var(--line); display: flex; gap: 14px; justify-content: space-between; align-items: flex-start; background: linear-gradient(180deg,#fff,#F7FAFE); }
+  .drawer-head h2 { margin: 0; font-size: 17px; line-height: 1.4; }
+  .drawer-head .meta { color: var(--ink-3); font-size: 12.5px; margin-top: 6px; }
+  .close { border: 1px solid var(--line); background: #fff; border-radius: 8px; width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; color: var(--ink-3); font-size: 20px; flex: none; }
+  .drawer-body { overflow-y: auto; padding: 18px 22px 40px; display: grid; gap: 14px; align-content: start; }
+  .block { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--paper); }
+  .block-head { padding: 9px 13px; background: var(--paper-soft); border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
+  .block-body { padding: 12px 13px; }
+  .kv { display: grid; grid-template-columns: 122px 1fr; gap: 5px 12px; font-size: 12.8px; }
+  .kv dt { color: var(--ink-3); }
+  .kv dd { margin: 0; word-break: break-word; }
+  .formula { font-size: 12.5px; color: var(--ink-2); line-height: 1.9; }
+  .formula b { color: var(--accent-text); }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <div>
+      <h1>生产补单</h1>
+      <p class="sub">按全渠道历史日销系数与天猫 / 抖音未来预估外推需求，叠加门店扩张消耗与 20% 增长冗余，扣除在仓库存后得到欠数。五个文件解析结果缓存在本浏览器 IndexedDB，刷新不重传。</p>
+      <div class="hero-tags" id="hero-tags">
+        <span class="tag">等待上传 5 个文件</span>
+      </div>
+    </div>
+    <div class="hero-side">
+      <button type="button" class="btn" id="btn-clear">清空全部缓存</button>
+    </div>
+  </header>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>1. 五个数据文件</h2>
+      <span class="hint">商品信息基表需先上传；其余文件依赖基表的条码 / 货号匹配</span>
+    </div>
+    <div class="section-body">
+      <div class="uploads" id="uploads"></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>2. 预估参数</h2>
+      <span class="hint">改参数即时重算，不重新解析文件</span>
+    </div>
+    <div class="section-body">
+      <div class="params">
+        <div class="field">
+          <label for="in-days">预估天数</label>
+          <input id="in-days" type="number" min="1" max="365" step="1" value="90">
+        </div>
+        <div class="field">
+          <label for="in-stores">未来门店数</label>
+          <input id="in-stores" type="number" min="0" max="999" step="1" value="30">
+        </div>
+        <div class="param-note" id="param-note"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>3. 结果概览</h2>
+      <span class="hint" id="result-time"></span>
+    </div>
+    <div class="section-body">
+      <div class="kpis" id="kpis"></div>
+      <div id="warnings" style="margin-top:12px;"></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>4. 补单明细</h2>
+      <span class="hint" id="table-count"></span>
+    </div>
+    <div class="section-body">
+      <div class="toolbar">
+        <div class="search">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.6-3.6"/></svg>
+          <input id="q" type="search" placeholder="搜索商品名称 / 条码 / 货号">
+        </div>
+        <select class="sel" id="sel-cat"><option value="all">全部分类</option></select>
+        <select class="sel" id="sel-status">
+          <option value="all">全部生产状态</option>
+          <option value="正常">正常</option>
+          <option value="停产">停产</option>
+          <option value="暂停">暂停</option>
+        </select>
+        <label class="check"><input type="checkbox" id="only-short"> 只看有欠数</label>
+      </div>
+      <div id="table-host"></div>
+    </div>
+  </section>
+
+  <section class="section">
+    <div class="section-head">
+      <h2>5. 计算口径与数据质量</h2>
+    </div>
+    <div class="section-body">
+      <div class="method" id="method"></div>
+    </div>
+  </section>
+</div>
+
+<div class="mask" id="mask"></div>
+<aside class="drawer" id="drawer" aria-hidden="true">
+  <div class="drawer-head">
+    <div>
+      <h2 id="d-title">商品</h2>
+      <div class="meta" id="d-meta"></div>
+    </div>
+    <button type="button" class="close" id="d-close" aria-label="关闭">&times;</button>
+  </div>
+  <div class="drawer-body" id="d-body"></div>
+</aside>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ================= 常量 ================= */
+  var DB_NAME = 'toolsGoods.productionReplenish.v1';
+  var DB_STORE = 'files';
+  var SCHEMA = 4; // 解析口径变化时 +1，旧缓存自动失效
+  var PARAM_KEY = 'toolsGoods.productionReplenish.params.v1';
+  var VALID_CHANNELS = ['天猫官旗', '抖音官旗', '线上其他', '经销商', '线下其他'];
+  var GROWTH = 1.2;
+  var FORECAST_DAYS = 90; // 天猫/抖音上传预估覆盖 12/1/2 三个月
+
+  var SOURCES = [
+    {
+      id: 'master', no: 1, label: '商品信息基表', sub: '商品库存同步 ·「商品总览」',
+      sheets: ['商品总览'],
+      fields: {
+        barcode: ['条码'], name: ['产品名称', '商品名称'], sku: ['货号'], spec: ['净含量/规格', '规格'],
+        cat: ['分类'], price: ['零售价'], status: ['生产备注'], scentStop: ['香型停产'],
+        stockWarehouse: ['在仓库存'], stockStore: ['门店库存'], stockTotal: ['总库存数量'],
+        stockTransit: ['在途库存'], stockDealer: ['经销商库存']
+      }
+    },
+    {
+      id: 'omni', no: 2, label: '全渠道销售明细', sub: '销售出库单 · 按「销售渠道2」拆分',
+      sheets: ['销售出库单'],
+      fields: {
+        date: ['出库时间'], type: ['出库类型'], sku: ['货品编号'], name: ['货品名称'],
+        barcode: ['条码'], qty: ['数量'], channel: ['销售渠道2']
+      }
+    },
+    {
+      id: 'store', no: 3, label: '线下门店销售明细', sub: '店铺销售 · 按「规格条码」匹配',
+      sheets: ['店铺销售'],
+      fields: {
+        date: ['日期'], store: ['归属店铺'], barcode: ['规格条码'], sku: ['规格编码'],
+        name: ['商品名称'], qty: ['商品数量'], refund: ['商品退款状态']
+      }
+    },
+    {
+      id: 'tmall', no: 4, label: '天猫未来 3 个月预估', sub: '商品总览 · 12/1/2 月台数',
+      sheets: ['商品总览'],
+      fields: {
+        barcode: ['条码'], name: ['产品名称'],
+        m1: ['12月月预计销售数量'], m2: ['1月月预计销售数量'], m3: ['2月月预计销售数量']
+      }
+    },
+    {
+      id: 'douyin', no: 5, label: '抖音未来 3 个月预估', sub: '「预估模型」· 按品名对齐（总览页错位）',
+      sheets: ['预估模型'],
+      fields: {
+        name: ['产品名称'], spec: ['规格'],
+        m1: ['T+1月需求(件)', 'T+1月预计销售数量'],
+        m2: ['T+2月需求(件)', 'T+2月预计销售数量'],
+        m3: ['T+3月需求(件)', 'T+3月预计销售数量']
+      }
+    }
+  ];
+
+  var state = {
+    data: { master: null, omni: null, store: null, tmall: null, douyin: null },
+    records: {},
+    params: { days: 90, stores: 30 },
+    rows: [],
+    result: null,
+    filter: { q: '', cat: 'all', status: 'all', onlyShort: false },
+    busy: false,
+    currentRow: null
+  };
+
+  /* ================= 工具 ================= */
+  function $(id) { return document.getElementById(id); }
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+  function trim(s) { return s == null ? '' : String(s).replace(/^\s+|\s+$/g, ''); }
+  function num(s) {
+    if (s === null || s === undefined || s === '') return 0;
+    var v = Number(String(s).replace(/,/g, ''));
+    return isFinite(v) ? v : 0;
+  }
+  function fmt(n, d) {
+    if (!isFinite(n)) n = 0;
+    return Number(n).toLocaleString('zh-CN', { minimumFractionDigits: d == null ? 1 : d, maximumFractionDigits: d == null ? 1 : d });
+  }
+  function fmtInt(n) { return Math.round(n || 0).toLocaleString('zh-CN'); }
+  function pad2(n) { return n < 10 ? '0' + n : '' + n; }
+  function parseDateAny(v) {
+    if (v === null || v === undefined || v === '') return '';
+    var s = String(v).replace(/^\s+|\s+$/g, '');
+    if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+    if (/^\d{4}\/\d{1,2}\/\d{1,2}/.test(s)) {
+      var p = s.slice(0, 10).split('/');
+      return p[0] + '-' + pad2(Number(p[1])) + '-' + pad2(Number(p[2]));
+    }
+    if (/^\d{8}$/.test(s)) return s.slice(0, 4) + '-' + s.slice(4, 6) + '-' + s.slice(6, 8);
+    var n = Number(s);
+    if (isFinite(n) && n > 20000 && n < 80000) {
+      var dt = new Date(Math.round((n - 25569) * 86400000));
+      return dt.getUTCFullYear() + '-' + pad2(dt.getUTCMonth() + 1) + '-' + pad2(dt.getUTCDate());
+    }
+    return '';
+  }
+  function dateMs(k) {
+    var p = k.split('-');
+    return Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2]));
+  }
+  function dayDiff(a, b) { return Math.round((dateMs(b) - dateMs(a)) / 86400000); }
+  function addDays(k, n) {
+    var d = new Date(dateMs(k) + n * 86400000);
+    return d.getUTCFullYear() + '-' + pad2(d.getUTCMonth() + 1) + '-' + pad2(d.getUTCDate());
+  }
+  function cleanBarcode(v) {
+    var s = trim(v).replace(/^'/, '');
+    var m = s.match(/^(\d{13})/);
+    return m ? m[1] : s;
+  }
+  function normName(s) {
+    return String(s || '').replace(/（/g, '(').replace(/）/g, ')').replace(/[　\s]+/g, '');
+  }
+  function unescapeXml(s) {
+    return String(s || '')
+      .replace(/&#x([0-9a-fA-F]+);/g, function (_, h) { return String.fromCodePoint(parseInt(h, 16)); })
+      .replace(/&#(\d+);/g, function (_, d) { return String.fromCodePoint(Number(d)); })
+      .replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'")
+      .replace(/&amp;/g, '&');
+  }
+  function nextTick() { return new Promise(function (r) { setTimeout(r, 0); }); }
+
+  /* ================= IndexedDB ================= */
+  var dbPromise = null;
+  function openDb() {
+    if (dbPromise) return dbPromise;
+    dbPromise = new Promise(function (resolve, reject) {
+      var req = indexedDB.open(DB_NAME, 1);
+      req.onupgradeneeded = function () {
+        var db = req.result;
+        if (!db.objectStoreNames.contains(DB_STORE)) db.createObjectStore(DB_STORE, { keyPath: 'key' });
+      };
+      req.onsuccess = function () { resolve(req.result); };
+      req.onerror = function () { reject(req.error); };
+    });
+    return dbPromise;
+  }
+  function idbAll() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readonly');
+        var req = tx.objectStore(DB_STORE).getAll();
+        req.onsuccess = function () { resolve(req.result || []); };
+        req.onerror = function () { reject(req.error); };
+      });
+    });
+  }
+  function idbPut(rec) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).put(rec);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+  function idbDel(key) {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).delete(key);
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+  function idbClear() {
+    return openDb().then(function (db) {
+      return new Promise(function (resolve, reject) {
+        var tx = db.transaction(DB_STORE, 'readwrite');
+        tx.objectStore(DB_STORE).clear();
+        tx.oncomplete = function () { resolve(); };
+        tx.onerror = function () { reject(tx.error); };
+      });
+    });
+  }
+
+  /* ================= XLSX 解析（JSZip + 轻量 XML） ================= */
+  function parseSharedStrings(xml) {
+    var out = [];
+    if (!xml) return out;
+    var re = /<si\b[^>]*>([\s\S]*?)<\/si>/g, m;
+    while ((m = re.exec(xml)) !== null) {
+      var text = '', tr = /<t\b[^>]*>([\s\S]*?)<\/t>/g, tm;
+      while ((tm = tr.exec(m[1])) !== null) text += unescapeXml(tm[1]);
+      out.push(text);
+    }
+    return out;
+  }
+  function parseSheetMap(wbXml, relsXml) {
+    var rels = {};
+    if (relsXml) {
+      var rr = /<Relationship\b[^>]*>/g, rm;
+      while ((rm = rr.exec(relsXml)) !== null) {
+        var tag = rm[0];
+        var id = (tag.match(/\bId="([^"]+)"/) || [])[1];
+        var target = (tag.match(/\bTarget="([^"]+)"/) || [])[1];
+        if (id && target) rels[id] = target;
+      }
+    }
+    var sheets = [];
+    if (wbXml) {
+      var sr = /<sheet\b[^>]*>/g, sm;
+      while ((sm = sr.exec(wbXml)) !== null) {
+        var st = sm[0];
+        var name = (st.match(/\bname="([^"]*)"/) || [])[1];
+        var rid = (st.match(/\br:id="([^"]+)"/) || st.match(/\bid="([^"]+)"/) || [])[1];
+        var target = rels[rid] || '';
+        var path = target.replace(/^\//, '');
+        if (path && !/^xl\//.test(path)) path = 'xl/' + path;
+        if (!path) path = 'xl/worksheets/sheet' + (sheets.length + 1) + '.xml';
+        if (name) sheets.push({ name: unescapeXml(name), path: path });
+      }
+    }
+    return sheets;
+  }
+  function pickSheet(sheets, names) {
+    var i;
+    for (i = 0; i < names.length; i++) {
+      for (var j = 0; j < sheets.length; j++) {
+        if (sheets[j].name === names[i]) return sheets[j];
+      }
+    }
+    for (i = 0; i < names.length; i++) {
+      for (var k = 0; k < sheets.length; k++) {
+        if (sheets[k].name.indexOf(names[i]) >= 0) return sheets[k];
+      }
+    }
+    return sheets[0] || null;
+  }
+  function cellValue(head, inner, ss) {
+    if (!inner) return '';
+    var vm = inner.match(/<v\b[^>]*>([\s\S]*?)<\/v>/);
+    if (vm) {
+      var raw = vm[1];
+      if (head.indexOf('t="s"') >= 0) {
+        var idx = parseInt(raw, 10);
+        return ss[idx] == null ? '' : ss[idx];
+      }
+      return unescapeXml(raw);
+    }
+    var text = '', tr = /<t\b[^>]*>([\s\S]*?)<\/t>/g, tm;
+    while ((tm = tr.exec(inner)) !== null) text += unescapeXml(tm[1]);
+    return text;
+  }
+  function extractCells(rowXml, wanted, ss) {
+    var out = {};
+    var pos = 0;
+    while (true) {
+      var c0 = rowXml.indexOf('<c', pos);
+      if (c0 < 0) break;
+      var ch = rowXml.charCodeAt(c0 + 2);
+      // 只接受 <c 、<c>、<c/
+      if (ch !== 32 && ch !== 62 && ch !== 47) { pos = c0 + 2; continue; }
+      var gt = rowXml.indexOf('>', c0);
+      if (gt < 0) break;
+      var head = rowXml.slice(c0, gt);
+      var inner = '';
+      var nextPos;
+      if (rowXml.charCodeAt(gt - 1) === 47) {
+        nextPos = gt + 1;
+      } else {
+        var ce = rowXml.indexOf('</c>', gt);
+        if (ce < 0) break;
+        inner = rowXml.slice(gt + 1, ce);
+        nextPos = ce + 4;
+      }
+      var rp = head.indexOf('r="');
+      if (rp >= 0) {
+        var q = head.indexOf('"', rp + 3);
+        var ref = head.slice(rp + 3, q);
+        var letter = ref.replace(/[0-9]/g, '');
+        if (!wanted || wanted.has(letter)) out[letter] = cellValue(head, inner, ss);
+      }
+      pos = nextPos;
+    }
+    return out;
+  }
+  function normHeader(v) {
+    return String(v == null ? '' : v).replace(/[\s\u3000]+/g, '').replace(/（/g, '(').replace(/）/g, ')');
+  }
+  function matchHeader(cells, fields) {
+    var byNorm = {};
+    Object.keys(cells).forEach(function (col) {
+      var key = normHeader(cells[col]);
+      if (key && byNorm[key] == null) byNorm[key] = col;
+    });
+    var map = {};
+    var hits = 0;
+    Object.keys(fields).forEach(function (f) {
+      var aliases = fields[f];
+      for (var i = 0; i < aliases.length; i++) {
+        var col = byNorm[normHeader(aliases[i])];
+        if (col) { map[f] = col; hits++; break; }
+      }
+    });
+    return hits >= 3 ? map : null;
+  }
+
+  // 逐行遍历 <row>：大文件走 DecompressionStream 流式解码，避免生成超大字符串
+  async function eachRowStream(zip, entryName, onRow, onTick) {
+    var dec = new TextDecoder('utf-8');
+    var buf = '';
+    var started = false;
+    var n = 0;
+    await streamEntry(zip, entryName, async function (chunk) {
+      buf += dec.decode(chunk, { stream: true });
+      if (!started) {
+        var si = buf.indexOf('<sheetData');
+        if (si < 0) { if (buf.length > 8192) buf = buf.slice(-256); return; }
+        buf = buf.slice(si);
+        started = true;
+      }
+      await drainRows();
+    });
+    buf += dec.decode();
+    await drainRows();
+
+    async function drainRows() {
+      var pos = 0;
+      while (true) {
+        var r0 = buf.indexOf('<row', pos);
+        if (r0 < 0) { if (pos) buf = buf.slice(pos); break; }
+        var ch = buf.charCodeAt(r0 + 4);
+        if (ch !== 32 && ch !== 62 && ch !== 47) { pos = r0 + 4; continue; }
+        var gt = buf.indexOf('>', r0);
+        if (gt < 0) { buf = buf.slice(r0); break; }
+        if (buf.charCodeAt(gt - 1) === 47) { pos = gt + 1; continue; }
+        var r1 = buf.indexOf('</row>', gt);
+        if (r1 < 0) { buf = buf.slice(r0); break; }
+        onRow(buf.slice(r0, r1 + 6));
+        n++;
+        pos = r1 + 6;
+        if (n % 20000 === 0) {
+          if (onTick) onTick(n);
+          await nextTick();
+        }
+      }
+    }
+  }
+
+  /* ---- 轻量 ZIP 读取（只解需要的工作表，流式） ---- */
+  function u16(u8, o) { return u8[o] | (u8[o + 1] << 8); }
+  function u32(u8, o) { return (u8[o] | (u8[o + 1] << 8) | (u8[o + 2] << 16) | (u8[o + 3] << 24)) >>> 0; }
+
+  async function openZipBuffer(file) {
+    var ab = await file.arrayBuffer();
+    var u8 = new Uint8Array(ab);
+    var eocd = -1;
+    var min = Math.max(0, u8.length - 66000);
+    for (var i = u8.length - 22; i >= min; i--) {
+      if (u8[i] === 0x50 && u8[i + 1] === 0x4b && u8[i + 2] === 0x05 && u8[i + 3] === 0x06) { eocd = i; break; }
+    }
+    if (eocd < 0) throw new Error('不是有效的 xlsx 文件（未找到 ZIP 目录）');
+    var count = u16(u8, eocd + 10);
+    var off = u32(u8, eocd + 16);
+    var entries = {};
+    var td = new TextDecoder('utf-8');
+    for (var k = 0; k < count; k++) {
+      if (u32(u8, off) !== 0x02014b50) break;
+      var nameLen = u16(u8, off + 28);
+      var extraLen = u16(u8, off + 30);
+      var commentLen = u16(u8, off + 32);
+      var name = td.decode(u8.subarray(off + 46, off + 46 + nameLen));
+      entries[name] = {
+        method: u16(u8, off + 10),
+        compSize: u32(u8, off + 20),
+        uncompSize: u32(u8, off + 24),
+        localOff: u32(u8, off + 42)
+      };
+      off += 46 + nameLen + extraLen + commentLen;
+    }
+    return { u8: u8, entries: entries };
+  }
+  function entryBytes(zip, name) {
+    var e = zip.entries[name];
+    if (!e) return null;
+    var o = e.localOff;
+    if (u32(zip.u8, o) !== 0x04034b50) return null;
+    var start = o + 30 + u16(zip.u8, o + 26) + u16(zip.u8, o + 28);
+    return zip.u8.subarray(start, start + e.compSize);
+  }
+  function streamEntry(zip, name, onChunk) {
+    var e = zip.entries[name];
+    if (!e) return Promise.resolve(false);
+    var data = entryBytes(zip, name);
+    if (!data) return Promise.resolve(false);
+    if (e.method === 0) return onChunk(data).then(function () { return true; });
+    if (typeof DecompressionStream === 'undefined') {
+      return Promise.reject(new Error('当前浏览器不支持流式解压，请使用新版 Chrome / Edge'));
+    }
+    var stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+    var reader = stream.getReader();
+    function pump() {
+      return reader.read().then(function (r) {
+        if (r.done) return true;
+        return Promise.resolve(onChunk(r.value)).then(pump);
+      });
+    }
+    return pump();
+  }
+  async function readZipText(zip, name) {
+    var e = zip.entries[name];
+    if (!e) return '';
+    var data = entryBytes(zip, name);
+    if (!data) return '';
+    if (e.method !== 0) {
+      var stream = new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw'));
+      data = new Uint8Array(await new Response(stream).arrayBuffer());
+    }
+    return new TextDecoder('utf-8').decode(data);
+  }
+
+  function createAgg(sourceId) {
+    if (sourceId === 'master') {
+      return { products: [], byBarcode: {}, bySku: {}, byName: {}, meta: { count: 0, status: {}, categories: {}, totalWarehouse: 0, totalStore: 0, totalTransit: 0, totalDealer: 0 } };
+    }
+    if (sourceId === 'omni') {
+      return { byKey: {}, meta: { rows: 0, matched: 0, dropped: 0, droppedSkus: {}, unknownChannelRows: 0, unknownChannelQty: 0, negativeRows: 0, minDate: '', maxDate: '', channelQty: {}, channelRows: {} } };
+    }
+    if (sourceId === 'store') {
+      return { byKey: {}, byStore: {}, meta: { rows: 0, matched: 0, unmatched: 0, refund: 0, minDate: '', maxDate: '', storeCount: 0 } };
+    }
+    return { byKey: {}, meta: { rows: 0, matched: 0, unmatched: 0, extra: [], missing: [], total: [0, 0, 0] } };
+  }
+
+  function consumeMaster(agg, r) {
+    var bc = cleanBarcode(r.barcode);
+    if (!bc) return;
+    var name = trim(r.name);
+    var sku = trim(r.sku);
+    var p = {
+      barcode: bc, name: name, sku: sku, spec: trim(r.spec), cat: trim(r.cat) || '未分类',
+      price: num(r.price), status: trim(r.status) || '正常', scentStop: trim(r.scentStop),
+      stockWarehouse: num(r.stockWarehouse), stockStore: num(r.stockStore),
+      stockTotal: num(r.stockTotal), stockTransit: num(r.stockTransit), stockDealer: num(r.stockDealer)
+    };
+    agg.products.push(p);
+    agg.byBarcode[bc] = p;
+    if (sku) agg.bySku[sku] = bc;
+    if (name) agg.byName[normName(name)] = bc;
+  }
+
+  function consumeOmni(agg, r, master, ctx) {
+    agg.meta.rows++;
+    var channel = trim(r.channel);
+    if (VALID_CHANNELS.indexOf(channel) < 0) {
+      agg.meta.unknownChannelRows++;
+      agg.meta.unknownChannelQty += num(r.qty);
+      return;
+    }
+    var qty = num(r.qty);
+    var date = parseDateAny(r.date);
+    if (date) {
+      if (!agg.meta.minDate || date < agg.meta.minDate) agg.meta.minDate = date;
+      if (!agg.meta.maxDate || date > agg.meta.maxDate) agg.meta.maxDate = date;
+    }
+    var bc = cleanBarcode(r.barcode);
+    var key = master.byBarcode[bc] ? bc : (master.bySku[trim(r.sku)] || '');
+    if (!key) {
+      agg.meta.dropped++;
+      var sku = trim(r.sku) || '(空)';
+      agg.meta.droppedSkus[sku] = (agg.meta.droppedSkus[sku] || 0) + 1;
+      return;
+    }
+    agg.meta.matched++;
+    if (qty < 0) agg.meta.negativeRows++;
+    var slot = agg.byKey[key];
+    if (!slot) { slot = { ch: {} }; agg.byKey[key] = slot; }
+    slot.ch[channel] = (slot.ch[channel] || 0) + qty;
+    agg.meta.channelQty[channel] = (agg.meta.channelQty[channel] || 0) + qty;
+    agg.meta.channelRows[channel] = (agg.meta.channelRows[channel] || 0) + 1;
+  }
+
+  function consumeStore(agg, r, master) {
+    agg.meta.rows++;
+    var refund = trim(r.refund);
+    if (refund && refund.indexOf('退款成功') >= 0) { agg.meta.refund++; return; }
+    var bc = cleanBarcode(r.barcode);
+    if (!master.byBarcode[bc]) { agg.meta.unmatched++; return; }
+    var store = trim(r.store);
+    if (!store) store = '未命名门店';
+    var date = parseDateAny(r.date);
+    if (!date) return;
+    agg.meta.matched++;
+    if (!agg.meta.minDate || date < agg.meta.minDate) agg.meta.minDate = date;
+    if (!agg.meta.maxDate || date > agg.meta.maxDate) agg.meta.maxDate = date;
+    var qty = num(r.qty);
+    var st = agg.byStore[store];
+    if (!st) { st = { first: date, last: date }; agg.byStore[store] = st; }
+    if (date < st.first) st.first = date;
+    if (date > st.last) st.last = date;
+    var slot = agg.byKey[bc];
+    if (!slot) { slot = { qty: 0, byStore: {}, first: date }; agg.byKey[bc] = slot; }
+    if (date < slot.first) slot.first = date;
+    slot.qty += qty;
+    slot.byStore[store] = (slot.byStore[store] || 0) + qty;
+  }
+
+  function consumeTmall(agg, r, master) {
+    agg.meta.rows++;
+    var bc = cleanBarcode(r.barcode);
+    if (!master.byBarcode[bc]) { agg.meta.unmatched++; agg.meta.extra.push(bc + ' ' + trim(r.name)); return; }
+    agg.meta.matched++;
+    agg.byKey[bc] = [num(r.m1), num(r.m2), num(r.m3)];
+  }
+  function consumeDouyin(agg, r, master) {
+    agg.meta.rows++;
+    var key = master.byName[normName(r.name)];
+    if (!key) { agg.meta.unmatched++; if (agg.meta.extra.length < 30) agg.meta.extra.push(trim(r.name)); return; }
+    agg.meta.matched++;
+    agg.byKey[key] = [num(r.m1), num(r.m2), num(r.m3)];
+  }
+
+  async function parseSource(source, file, master, onProgress) {
+    if (onProgress) onProgress('读取文件…', 1);
+    var zip = await openZipBuffer(file);
+    if (onProgress) onProgress('读取工作簿结构…', 5);
+    var wbXml = await readZipText(zip, 'xl/workbook.xml');
+    var relsXml = await readZipText(zip, 'xl/_rels/workbook.xml.rels');
+    var sheets = parseSheetMap(wbXml, relsXml);
+    var sheet = pickSheet(sheets, source.sheets);
+    if (!sheet) throw new Error('找不到工作表：' + source.sheets.join(' / '));
+    if (!zip.entries[sheet.path]) {
+      var base = sheet.path.split('/').pop();
+      Object.keys(zip.entries).some(function (k) {
+        if (k.split('/').pop() === base) { sheet.path = k; return true; }
+        return false;
+      });
+    }
+    if (onProgress) onProgress('读取共享字符串…', 9);
+    var ss = parseSharedStrings(await readZipText(zip, 'xl/sharedStrings.xml'));
+    if (onProgress) onProgress('解析「' + sheet.name + '」…', 12);
+    var agg = createAgg(source.id);
+    var wanted = null;
+    var map = null;
+    var headerRow = 0;
+    var rowNo = 0;
+    var ctx = {};
+    await eachRowStream(zip, sheet.path, function (rowXml) {
+      rowNo++;
+      if (!map) {
+        if (rowNo > 12) return;
+        var cells = extractCells(rowXml, null, ss);
+        var hit = matchHeader(cells, source.fields);
+        if (hit) { map = hit; headerRow = rowNo; wanted = new Set(Object.keys(hit).map(function (k) { return hit[k]; })); }
+        return;
+      }
+      var c = extractCells(rowXml, wanted, ss);
+      var rec = {};
+      Object.keys(source.fields).forEach(function (f) {
+        rec[f] = map[f] ? c[map[f]] : '';
+      });
+      if (source.id === 'master') consumeMaster(agg, rec);
+      else if (source.id === 'omni') consumeOmni(agg, rec, master, ctx);
+      else if (source.id === 'store') consumeStore(agg, rec, master);
+      else if (source.id === 'tmall') consumeTmall(agg, rec, master);
+      else if (source.id === 'douyin') consumeDouyin(agg, rec, master);
+    }, function (n) {
+      if (onProgress) onProgress('解析 ' + n.toLocaleString('zh-CN') + ' 行…', Math.min(92, 15 + Math.floor(n / 6000)));
+    });
+    if (!map) throw new Error('未识别到表头（第 1-12 行），请确认文件与工作表是否正确');
+    agg.meta.headerRow = headerRow;
+    agg.meta.sheetName = sheet.name;
+
+    if (source.id === 'master') {
+      var m = agg.meta;
+      m.count = agg.products.length;
+      agg.products.forEach(function (p) {
+        m.status[p.status] = (m.status[p.status] || 0) + 1;
+        m.categories[p.cat] = (m.categories[p.cat] || 0) + 1;
+        m.totalWarehouse += p.stockWarehouse;
+        m.totalStore += p.stockStore;
+        m.totalTransit += p.stockTransit;
+        m.totalDealer += p.stockDealer;
+      });
+    } else if (source.id === 'tmall' || source.id === 'douyin') {
+      var keys = Object.keys(agg.byKey);
+      agg.meta.total = [0, 0, 0];
+      keys.forEach(function (k) {
+        for (var i = 0; i < 3; i++) agg.meta.total[i] += agg.byKey[k][i] || 0;
+      });
+      agg.meta.missing = state.data.master ? state.data.master.products.filter(function (p) {
+        return !agg.byKey[p.barcode];
+      }).map(function (p) { return p.name; }) : [];
+    } else if (source.id === 'store') {
+      agg.meta.storeCount = Object.keys(agg.byStore).length;
+    }
+    if (onProgress) onProgress('完成', 100);
+    return agg;
+  }
+
+  /* ================= 计算 ================= */
+  function storeSpans(storeAgg) {
+    var end = storeAgg.meta.maxDate;
+    var list = [];
+    Object.keys(storeAgg.byStore).forEach(function (name) {
+      var v = storeAgg.byStore[name];
+      var closed = dayDiff(v.last, end) >= 7;
+      list.push({
+        name: name, open: v.first, last: v.last,
+        end: closed ? v.last : end,
+        closed: closed,
+        closeDay: closed ? addDays(v.last, 0) : end
+      });
+    });
+    return list;
+  }
+
+  function compute() {
+    var master = state.data.master;
+    var omni = state.data.omni;
+    var store = state.data.store;
+    var tmall = state.data.tmall;
+    var douyin = state.data.douyin;
+    if (!master || !omni || !store) return null;
+
+    var days = Math.max(1, Math.round(state.params.days || 90));
+    var futureStores = Math.max(0, Math.round(state.params.stores || 0));
+    var omniDays = omni.meta.minDate && omni.meta.maxDate ? dayDiff(omni.meta.minDate, omni.meta.maxDate) + 1 : 0;
+    if (!omniDays) omniDays = 1;
+
+    var spans = storeSpans(store);
+    var activeSpans = spans.filter(function (s) { return !s.closed; });
+    var storeEnd = store.meta.maxDate;
+
+    var total = {
+      count: master.products.length, omniDays: omniDays, activeStores: activeSpans.length,
+      closedStores: spans.filter(function (s) { return s.closed; }),
+      days: days, futureStores: futureStores,
+      demand: 0, shortage: 0, shortCount: 0,
+      channel: { tmall: 0, douyin: 0, onlineOther: 0, offlineOther: 0, store: 0, dealerHist: 0, dealer: 0 }
+    };
+
+    var rows = master.products.map(function (p) {
+      var key = p.barcode;
+      var ch = (omni.byKey[key] && omni.byKey[key].ch) || {};
+      var daily = {};
+      VALID_CHANNELS.forEach(function (c) { daily[c] = (ch[c] || 0) / omniDays; });
+
+      var tmallHist = daily['天猫官旗'] * days;
+      var tmallFc = 0;
+      if (tmall && tmall.byKey[key]) {
+        var tf = tmall.byKey[key];
+        tmallFc = (tf[0] + tf[1] + tf[2]) / FORECAST_DAYS * days;
+      }
+      var tmallDemand = Math.max(tmallHist, tmallFc);
+
+      var douyinHist = daily['抖音官旗'] * days;
+      var douyinFc = 0;
+      if (douyin && douyin.byKey[key]) {
+        var df = douyin.byKey[key];
+        douyinFc = (df[0] + df[1] + df[2]) / FORECAST_DAYS * days;
+      }
+      var douyinDemand = Math.max(douyinHist, douyinFc);
+
+      var onlineOther = daily['线上其他'] * days;
+      var offlineOther = daily['线下其他'] * days;
+      var dealerHist = daily['经销商'] * days;
+
+      var sp = store.byKey[key];
+      var launch = sp ? sp.first : '';
+      var storeQty = 0;
+      var storeDays = 0;
+      if (launch) {
+        activeSpans.forEach(function (s) {
+          var from = s.open > launch ? s.open : launch;
+          if (from > s.end) return;
+          storeDays += dayDiff(from, s.end) + 1;
+          storeQty += (sp.byStore[s.name] || 0);
+        });
+      }
+      var storeCoeff = storeDays > 0 ? storeQty / storeDays : 0;
+      var storeDemand = futureStores * days * storeCoeff;
+      var dealerDemand = Math.max(storeDemand, dealerHist);
+
+      var demandRaw = tmallDemand + douyinDemand + onlineOther + offlineOther + dealerDemand;
+      var demand = demandRaw * GROWTH;
+      var shortage = demand - p.stockWarehouse;
+      var suggest = shortage > 0 ? Math.ceil(shortage) : 0;
+
+      total.channel.tmall += tmallDemand;
+      total.channel.douyin += douyinDemand;
+      total.channel.onlineOther += onlineOther;
+      total.channel.offlineOther += offlineOther;
+      total.channel.store += storeDemand;
+      total.channel.dealerHist += dealerHist;
+      total.channel.dealer += dealerDemand;
+      total.demand += demand;
+      if (shortage > 0) { total.shortage += shortage; total.shortCount++; }
+
+      return {
+        key: key, p: p, ch: ch, daily: daily, omniDays: omniDays,
+        tmallHist: tmallHist, tmallFc: tmallFc, tmall: tmallDemand, tmallForecast: tmall ? tmall.byKey[key] : null,
+        douyinHist: douyinHist, douyinFc: douyinFc, douyin: douyinDemand, douyinForecast: douyin ? douyin.byKey[key] : null,
+        onlineOther: onlineOther, offlineOther: offlineOther,
+        launch: launch, storeQty: storeQty, storeDays: storeDays, storeCoeff: storeCoeff, storeDemand: storeDemand,
+        dealerHist: dealerHist, dealer: dealerDemand,
+        demandRaw: demandRaw, demand: demand, shortage: shortage, suggest: suggest
+      };
+    });
+
+    rows.sort(function (a, b) {
+      var d = b.shortage - a.shortage;
+      if (d) return d;
+      return b.demand - a.demand;
+    });
+    total.rows = rows;
+    total.storeEnd = storeEnd;
+    total.storeSpans = spans;
+    return total;
+  }
+
+  /* ================= 渲染 ================= */
+  function prettyName(n) {
+    return String(n || '').replace(/^([0-9a-f]{8}-[0-9a-f-]{20,}_)+/i, '');
+  }
+  function renderUploads() {
+    var host = $('uploads');
+    host.innerHTML = SOURCES.map(function (s) {
+      var rec = state.records[s.id];
+      var cls = rec ? ' done' : '';
+      var body = rec
+        ? '<b>已缓存</b> · ' + esc(prettyName(rec.fileName)) + '<br>' + rowSummary(s.id, rec)
+        : '未上传';
+      return '<div class="src-card' + cls + '" id="card-' + s.id + '">' +
+        '<div class="src-top"><span class="src-no">' + s.no + '</span><div><h3 class="src-title">' + esc(s.label) + '</h3><p class="src-sub">' + esc(s.sub) + '</p></div></div>' +
+        '<div class="src-state" id="state-' + s.id + '" title="' + esc(rec ? rec.fileName : '') + '">' + body + '</div>' +
+        '<div class="bar" id="bar-' + s.id + '"><i></i></div>' +
+        '<div class="src-actions">' +
+        '<button type="button" class="btn" data-pick="' + s.id + '">' + (rec ? '重新上传' : '选择文件') + '</button>' +
+        (rec ? '<button type="button" class="btn" data-clear="' + s.id + '">清除</button>' : '') +
+        '</div>' +
+        '<input type="file" accept=".xlsx,.xlsm" hidden id="file-' + s.id + '">' +
+        '</div>';
+    }).join('');
+    host.querySelectorAll('[data-pick]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        $('file-' + btn.dataset.pick).click();
+      });
+    });
+    host.querySelectorAll('[data-clear]').forEach(function (btn) {
+      btn.addEventListener('click', function () { clearSource(btn.dataset.clear); });
+    });
+    SOURCES.forEach(function (s) {
+      $('file-' + s.id).addEventListener('change', function (e) {
+        var f = e.target.files && e.target.files[0];
+        e.target.value = '';
+        if (f) handleFile(s, f);
+      });
+    });
+  }
+  function rowSummary(id, rec) {
+    var m = rec.data && rec.data.meta;
+    if (!m) return '';
+    if (id === 'master') return fmtInt(m.count) + ' 款商品 · 在仓 ' + fmtInt(m.totalWarehouse);
+    if (id === 'omni') return fmtInt(m.rows) + ' 行 · 匹配 ' + fmtInt(m.matched) + ' 行 · ' + (m.minDate || '') + ' ~ ' + (m.maxDate || '');
+    if (id === 'store') return fmtInt(m.rows) + ' 行 · ' + fmtInt(m.storeCount) + ' 家店 · 剔除退款 ' + fmtInt(m.refund) + ' 行';
+    if (id === 'tmall') return fmtInt(m.matched) + ' 款 · 三月合计 ' + fmtInt(m.total[0] + m.total[1] + m.total[2]);
+    if (id === 'douyin') return fmtInt(m.matched) + ' 款 · 三月合计 ' + fmtInt(m.total[0] + m.total[1] + m.total[2]);
+    return '';
+  }
+
+  function setProgress(id, text, pct) {
+    var st = $('state-' + id);
+    var bar = $('bar-' + id);
+    if (st && text) st.textContent = text;
+    if (bar) {
+      bar.classList.add('on');
+      bar.querySelector('i').style.width = Math.max(2, Math.min(100, pct || 0)) + '%';
+    }
+  }
+
+  async function handleFile(source, file) {
+    if (!/\.(xlsx|xlsm)$/i.test(file.name)) { alert('请选择 .xlsx 文件'); return; }
+    if (source.id !== 'master' && !state.data.master) { alert('请先上传「商品信息基表」，其余文件需要用它做条码 / 货号匹配。'); return; }
+    if (state.busy) return;
+    state.busy = true;
+    var card = $('card-' + source.id);
+    if (card) card.classList.remove('error');
+    setProgress(source.id, '准备解析…', 1);
+    try {
+      var agg = await parseSource(source, file, state.data.master, function (text, pct) {
+        setProgress(source.id, text, pct);
+      });
+      var rec = {
+        key: source.id, schema: SCHEMA, fileName: file.name, fileSize: file.size,
+        uploadedAt: new Date().toISOString(), data: agg
+      };
+      // 基表重新上传：其余缓存依赖旧条码，清除
+      if (source.id === 'master' && state.records.master) {
+        var others = SOURCES.filter(function (s) { return s.id !== 'master' && state.records[s.id]; });
+        if (others.length && !confirm('商品信息基表已更新，' + others.length + ' 个依赖基表的文件缓存将一并清除，需要重新上传。是否继续？')) {
+          state.busy = false;
+          renderUploads();
+          renderAll();
+          return;
+        }
+        for (var i = 0; i < others.length; i++) {
+          await idbDel(others[i].id);
+          state.records[others[i].id] = null;
+          state.data[others[i].id] = null;
+        }
+      }
+      await idbPut(rec);
+      state.records[source.id] = rec;
+      state.data[source.id] = agg;
+      renderUploads();
+      renderAll();
+    } catch (err) {
+      console.error(err);
+      if (card) card.classList.add('error');
+      setProgress(source.id, '解析失败：' + (err && err.message ? err.message : err), 100);
+    } finally {
+      state.busy = false;
+    }
+  }
+
+  async function clearSource(id) {
+    await idbDel(id);
+    state.records[id] = null;
+    state.data[id] = null;
+    renderUploads();
+    renderAll();
+  }
+  async function clearAll() {
+    if (!confirm('确定清空五个文件的本地缓存？刷新后需要重新上传。')) return;
+    await idbClear();
+    state.records = {};
+    state.data = { master: null, omni: null, store: null, tmall: null, douyin: null };
+    renderUploads();
+    renderAll();
+  }
+
+  function renderHero() {
+    var master = state.data.master, omni = state.data.omni, store = state.data.store;
+    var tags = [];
+    var loaded = SOURCES.filter(function (s) { return !!state.records[s.id]; }).length;
+    tags.push('<span class="tag">已缓存 <b>' + loaded + ' / 5</b> 个文件</span>');
+    if (master) tags.push('<span class="tag">基表 <b>' + fmtInt(master.meta.count) + '</b> 款</span>');
+    if (omni) tags.push('<span class="tag">全渠道 <b>' + esc(omni.meta.minDate) + ' ~ ' + esc(omni.meta.maxDate) + '</b> · ' + fmtInt(omni.meta.matched) + ' 行</span>');
+    if (store) {
+      var spans = storeSpans(store);
+      var active = spans.filter(function (s) { return !s.closed; }).length;
+      tags.push('<span class="tag">门店 <b>' + spans.length + '</b> 家（在营 ' + active + '）</span>');
+    }
+    tags.push('<span class="tag warn">天猫 / 抖音预估为测试数据，仅验证结构</span>');
+    $('hero-tags').innerHTML = tags.join('');
+  }
+
+  function renderParams() {
+    var note = [];
+    note.push('天猫 / 抖音预估覆盖 12/1/2 三个月，按 <b>三月合计 ÷ 90 × 天数</b> 折算，再与历史日销外推取高。');
+    note.push('门店系数 = 商品在在营门店的总销量 ÷ Σ各店营业天数（营业区间与商品上市日之后的交集）；未来门店数按总店数理解。');
+    note.push('已闭店 3 家不参与门店系数平均；库存只扣【在仓库存】。');
+    $('param-note').innerHTML = note.map(function (t) { return '<div>' + t + '</div>'; }).join('');
+  }
+
+  function renderKpis() {
+    var host = $('kpis');
+    var r = state.result;
+    if (!r) {
+      host.innerHTML = '<div class="empty" style="grid-column:1/-1;">上传「商品信息基表 + 全渠道销售明细 + 门店销售明细」后自动计算（天猫 / 抖音预估可稍后补传）。</div>';
+      $('result-time').textContent = '';
+      return;
+    }
+    $('result-time').textContent = '数据截至 ' + (r.storeEnd || '') + ' · 参数：' + r.days + ' 天 / ' + r.futureStores + ' 家未来门店';
+    var items = [
+      { k: '参与计算商品', v: fmtInt(r.count), u: '款' },
+      { k: '产生补单建议', v: fmtInt(r.shortCount), u: '款', cls: 'warn' },
+      { k: '合计需求（含 20%）', v: fmt(r.demand, 0), u: '件', cls: 'hl' },
+      { k: '合计欠数', v: fmt(r.shortage, 0), u: '件', cls: 'warn' },
+      { k: '天猫官旗需求', v: fmt(r.channel.tmall, 0), u: '件' },
+      { k: '抖音官旗需求', v: fmt(r.channel.douyin, 0), u: '件' },
+      { k: '线上其他需求', v: fmt(r.channel.onlineOther, 0), u: '件' },
+      { k: '线下其他需求', v: fmt(r.channel.offlineOther, 0), u: '件' },
+      { k: '门店消耗预估', v: fmt(r.channel.store, 0), u: '件' },
+      { k: '经销商需求', v: fmt(r.channel.dealer, 0), u: '件' },
+      { k: '在仓库存', v: fmtInt(state.data.master.meta.totalWarehouse), u: '件' },
+      { k: '全渠道覆盖', v: fmtInt(r.omniDays), u: '天' },
+      { k: '在营门店', v: fmtInt(r.activeStores), u: '家' }
+    ];
+    host.innerHTML = items.map(function (it) {
+      return '<div class="kpi ' + (it.cls || '') + '"><div class="k">' + it.k + '</div><div class="v">' + it.v + '<span class="u">' + it.u + '</span></div></div>';
+    }).join('');
+
+    var warn = [];
+    if (!state.data.tmall) warn.push('<b>天猫预估未上传：</b>天猫官旗仅用全渠道历史系数外推。');
+    if (!state.data.douyin) warn.push('<b>抖音预估未上传：</b>抖音官旗仅用全渠道历史系数外推。');
+    if (state.data.omni && state.data.omni.meta.unknownChannelRows) {
+      warn.push('<b>全渠道剔除「其他」渠道 ' + fmtInt(state.data.omni.meta.unknownChannelRows) + ' 行 / ' + fmt(omniQty(), 0) + ' 件：</b>不属于五个渠道范围。');
+    }
+    if (state.data.omni && state.data.omni.meta.dropped) {
+      warn.push('<b>全渠道剔除 ' + fmtInt(state.data.omni.meta.dropped) + ' 行赠品 / 包材 / 老品：</b>不在 226 款基表内。');
+    }
+    if (state.data.store) {
+      if (state.data.store.meta.unmatched) warn.push('<b>门店剔除 ' + fmtInt(state.data.store.meta.unmatched) + ' 行：</b>条码不在基表（香片、老品、礼盒等）。');
+      if (state.data.store.meta.refund) warn.push('<b>门店剔除退款成功 ' + fmtInt(state.data.store.meta.refund) + ' 行。</b>');
+      var closed = r.closedStores || [];
+      if (closed.length) {
+        warn.push('<b>已闭店 ' + closed.length + ' 家：</b>' + closed.map(function (s) { return esc(s.name) + '（末次 ' + s.last + '）'; }).join('、') + '，不参与门店系数。');
+      }
+    }
+    $('warnings').innerHTML = warn.length
+      ? '<div class="warn-list">' + warn.map(function (t) { return '<div class="warn-item">' + t + '</div>'; }).join('') + '</div>'
+      : '<div class="ok-item"><b>数据完整：</b>五个文件均已缓存，补单结果已按当前参数计算。</div>';
+  }
+  function omniQty() {
+    var q = 0;
+    var m = state.data.omni && state.data.omni.meta;
+    if (m) { q = m.unknownChannelQty; }
+    return q;
+  }
+
+  function statusPill(s) {
+    if (s === '停产') return '<span class="pill stop">停产</span>';
+    if (s === '暂停') return '<span class="pill pause">暂停</span>';
+    return '<span class="pill normal">' + esc(s || '正常') + '</span>';
+  }
+
+  function filteredRows() {
+    var f = state.filter;
+    var q = trim(f.q).toLowerCase();
+    return state.rows.filter(function (r) {
+      if (f.onlyShort && !(r.shortage > 0)) return false;
+      if (f.cat !== 'all' && r.p.cat !== f.cat) return false;
+      if (f.status !== 'all' && r.p.status !== f.status) return false;
+      if (q) {
+        var hay = (r.p.name + ' ' + r.p.barcode + ' ' + r.p.sku).toLowerCase();
+        if (hay.indexOf(q) < 0) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderTable() {
+    var host = $('table-host');
+    if (!state.result) {
+      host.innerHTML = '<div class="empty">暂无结果，请先上传文件。</div>';
+      $('table-count').textContent = '';
+      return;
+    }
+    var list = filteredRows();
+    $('table-count').textContent = '显示 ' + list.length + ' / ' + state.rows.length + ' 款';
+    if (!list.length) {
+      host.innerHTML = '<div class="empty">当前筛选条件下没有商品。</div>';
+      return;
+    }
+    var head = '<thead><tr>' +
+      '<th class="left">商品</th><th class="left">条码</th><th class="left">分类</th><th class="left">状态</th>' +
+      '<th>天猫官旗</th><th>抖音官旗</th><th>线上其他</th><th>线下其他</th>' +
+      '<th>门店消耗</th><th>经销商</th><th>合计需求<br><span class="num-sub">含 20% 冗余</span></th><th>在仓库存</th><th>欠数</th><th>建议生产</th>' +
+      '</tr></thead>';
+    var body = list.map(function (r, i) {
+      return '<tr data-bc="' + esc(r.key) + '" class="' + (r.shortage > 0 ? 'short' : '') + '">' +
+        '<td class="left name" title="' + esc(r.p.name) + '">' + esc(r.p.name) + '<span class="num-sub">' + esc(r.p.sku || '') + '</span></td>' +
+        '<td class="left muted">' + esc(r.p.barcode) + '</td>' +
+        '<td class="left">' + esc(r.p.cat) + '</td>' +
+        '<td class="left">' + statusPill(r.p.status) + '</td>' +
+        '<td>' + fmt(r.tmall, 0) + '</td>' +
+        '<td>' + fmt(r.douyin, 0) + '</td>' +
+        '<td>' + fmt(r.onlineOther, 0) + '</td>' +
+        '<td>' + fmt(r.offlineOther, 0) + '</td>' +
+        '<td>' + fmt(r.storeDemand, 0) + '<span class="num-sub">系数 ' + r.storeCoeff.toFixed(3) + '</span></td>' +
+        '<td>' + fmt(r.dealer, 0) + '</td>' +
+        '<td><b>' + fmt(r.demand, 0) + '</b></td>' +
+        '<td>' + fmtInt(r.p.stockWarehouse) + '</td>' +
+        '<td class="short">' + (r.shortage > 0 ? fmt(r.shortage, 0) : '—') + '</td>' +
+        '<td>' + (r.suggest > 0 ? '<b>' + fmtInt(r.suggest) + '</b>' : '—') + '</td>' +
+        '</tr>';
+    }).join('');
+    host.innerHTML = '<div class="table-wrap"><table>' + head + '<tbody>' + body + '</tbody></table></div>';
+    host.querySelectorAll('tbody tr').forEach(function (tr) {
+      tr.addEventListener('click', function () { openDrawer(tr.dataset.bc); });
+    });
+  }
+
+  function renderFilters() {
+    var sel = $('sel-cat');
+    var cats = {};
+    state.rows.forEach(function (r) { cats[r.p.cat] = (cats[r.p.cat] || 0) + 1; });
+    var cur = state.filter.cat;
+    sel.innerHTML = '<option value="all">全部分类</option>' + Object.keys(cats).sort().map(function (c) {
+      return '<option value="' + esc(c) + '"' + (cur === c ? ' selected' : '') + '>' + esc(c) + '（' + cats[c] + '）</option>';
+    }).join('');
+  }
+
+  function renderMethod() {
+    var lines = [];
+    lines.push('<ol>' +
+      '<li>全渠道：按「出库时间」起止日算覆盖天数，商品 × 渠道日销系数 = 该渠道总销量 ÷ 覆盖天数；剔除「其他」渠道与不在基表的赠品行。</li>' +
+      '<li>门店：商品上市日 = 所有门店中该商品首次销售日；单店营业天数 = 门店营业区间（首销日 → 闭店日 / 数据末日）与上市日之后的交集；每店每日系数 = 商品总销量 ÷ Σ各店营业天数。</li>' +
+      '<li>闭店：连续 7 天无任何销售，则这 7 天第一天记为闭店；已闭店门店不参与门店系数。当前已闭店 3 家。</li>' +
+      '<li>天猫 / 抖音：上传三个月预估合计 ÷ 90 × 天数，与全渠道该渠道历史日销 × 天数取高；预估天数改变时等比折算。</li>' +
+      '<li>线上其他 / 线下其他：只用全渠道历史系数外推。</li>' +
+      '<li>经销商：取「门店未来消耗 = 未来门店数 × 天数 × 每店每日系数」与「经销商历史进货外推」二者较高。</li>' +
+      '<li>合计需求 = 天猫 + 抖音 + 线上其他 + 线下其他 + 经销商；× 1.2 增长冗余；欠数 = 合计需求 − 在仓库存；欠数为正才建议生产。</li>' +
+      '</ol>');
+    var q = [];
+    if (state.data.master) q.push('基表 ' + fmtInt(state.data.master.meta.count) + ' 款，在仓 ' + fmtInt(state.data.master.meta.totalWarehouse) + ' 件，在途 ' + fmtInt(state.data.master.meta.totalTransit) + ' 件（仅展示），经销商库存 ' + fmtInt(state.data.master.meta.totalDealer) + ' 件（仅展示）。');
+    if (state.data.omni) {
+      var m = state.data.omni.meta;
+      q.push('全渠道 ' + fmtInt(m.rows) + ' 行：匹配 ' + fmtInt(m.matched) + ' 行，剔除 ' + fmtInt(m.dropped) + ' 行（' + Object.keys(m.droppedSkus).length + ' 个 SKU）；渠道「其他」剔除 ' + fmtInt(m.unknownChannelRows) + ' 行 / ' + fmt(m.unknownChannelQty, 0) + ' 件；负数量 ' + fmtInt(m.negativeRows) + ' 行按净销量计入。');
+      q.push('渠道合计：' + VALID_CHANNELS.map(function (c) { return c + ' ' + fmt(m.channelQty[c] || 0, 0) + ' 件'; }).join(' · '));
+    }
+    if (state.data.store) {
+      var s = state.data.store.meta;
+      var spans = storeSpans(state.data.store);
+      q.push('门店 ' + fmtInt(s.rows) + ' 行：匹配 ' + fmtInt(s.matched) + ' 行，剔除 ' + fmtInt(s.unmatched) + ' 行不在基表、' + fmtInt(s.refund) + ' 行退款成功；共 ' + spans.length + ' 家店，在营 ' + spans.filter(function (x) { return !x.closed; }).length + ' 家。');
+    }
+    if (state.data.tmall) {
+      var t = state.data.tmall.meta;
+      q.push('天猫预估 ' + fmtInt(t.matched) + ' 款，12/1/2 月合计 ' + fmt(t.total[0], 0) + ' / ' + fmt(t.total[1], 0) + ' / ' + fmt(t.total[2], 0) + ' 件；' + (t.missing.length ? '基表缺预估 ' + t.missing.length + ' 款：' + t.missing.map(esc).join('、') : '基表商品全部有预估') + '。');
+    }
+    if (state.data.douyin) {
+      var d = state.data.douyin.meta;
+      q.push('抖音预估（预估模型页）' + fmtInt(d.matched) + ' 款，T+1/T+2/T+3 合计 ' + fmt(d.total[0], 0) + ' / ' + fmt(d.total[1], 0) + ' / ' + fmt(d.total[2], 0) + ' 件；' + (d.missing.length ? '基表缺预估 ' + d.missing.length + ' 款。' : '基表商品全部有预估。') + '（测试数据，结构已跑通）');
+    }
+    $('method').innerHTML = '<div>' + lines.join('') + '</div><div class="warn-list">' + q.map(function (x) { return '<div class="ok-item">' + x + '</div>'; }).join('') + '</div>';
+  }
+
+  function renderAll() {
+    renderHero();
+    renderParams();
+    var r = compute();
+    state.result = r;
+    state.rows = r ? r.rows : [];
+    renderKpis();
+    renderFilters();
+    renderTable();
+    renderMethod();
+  }
+
+  /* ================= 抽屉 ================= */
+  function openDrawer(bc) {
+    var r = state.rows.find(function (x) { return x.key === bc; });
+    if (!r || !state.result) return;
+    state.currentRow = r;
+    var p = r.p;
+    $('d-title').textContent = p.name;
+    $('d-meta').innerHTML = esc(p.barcode) + ' · ' + esc(p.sku || '无货号') + ' · ' + esc(p.spec || '') + ' · ' + esc(p.cat) + ' · ' + statusPill(p.status);
+    var html = '';
+    html += '<div class="block"><div class="block-head">商品基础信息</div><div class="block-body"><dl class="kv">' +
+      '<dt>条码</dt><dd>' + esc(p.barcode) + '</dd>' +
+      '<dt>货号 / 规格</dt><dd>' + esc(p.sku || '—') + ' / ' + esc(p.spec || '—') + '</dd>' +
+      '<dt>分类 / 零售价</dt><dd>' + esc(p.cat) + ' / ' + (p.price ? '¥' + fmt(p.price, 2) : '—') + '</dd>' +
+      '<dt>生产状态</dt><dd>' + esc(p.status) + (p.scentStop ? '（香型停产：' + esc(p.scentStop) + '）' : '') + '</dd>' +
+      '<dt>在仓库存</dt><dd>' + fmtInt(p.stockWarehouse) + '</dd>' +
+      '<dt>门店 / 总库存</dt><dd>' + fmtInt(p.stockStore) + ' / ' + fmtInt(p.stockTotal) + '</dd>' +
+      '<dt>在途 / 经销商</dt><dd>' + fmtInt(p.stockTransit) + ' / ' + fmtInt(p.stockDealer) + '（仅展示，不参与欠数）</dd>' +
+      '</dl></div></div>';
+
+    html += '<div class="block"><div class="block-head">天猫官旗</div><div class="block-body"><div class="formula">' +
+      '历史日销 ' + fmt(r.daily['天猫官旗'], 3) + ' 件/天 × ' + state.result.days + ' 天 = <b>' + fmt(r.tmallHist, 1) + '</b> 件<br>' +
+      (r.tmallForecast
+        ? '上传预估（12/1/2 月）' + fmt(r.tmallForecast[0], 0) + ' / ' + fmt(r.tmallForecast[1], 0) + ' / ' + fmt(r.tmallForecast[2], 0) + '，折算 ' + fmt(r.tmallFc, 1) + ' 件<br>'
+        : '无上传预估（该款不在天猫预估文件）<br>') +
+      '取高：<b>' + fmt(r.tmall, 1) + '</b> 件</div></div></div>';
+
+    html += '<div class="block"><div class="block-head">抖音官旗</div><div class="block-body"><div class="formula">' +
+      '历史日销 ' + fmt(r.daily['抖音官旗'], 3) + ' 件/天 × ' + state.result.days + ' 天 = <b>' + fmt(r.douyinHist, 1) + '</b> 件<br>' +
+      (r.douyinForecast
+        ? '上传预估（T+1/T+2/T+3）' + fmt(r.douyinForecast[0], 0) + ' / ' + fmt(r.douyinForecast[1], 0) + ' / ' + fmt(r.douyinForecast[2], 0) + '，折算 ' + fmt(r.douyinFc, 1) + ' 件<br>'
+        : '无上传预估（该款不在抖音预估文件）<br>') +
+      '取高：<b>' + fmt(r.douyin, 1) + '</b> 件</div></div></div>';
+
+    html += '<div class="block"><div class="block-head">线上其他 / 线下其他 / 经销商历史</div><div class="block-body"><dl class="kv">' +
+      '<dt>线上其他</dt><dd>' + fmt(r.daily['线上其他'], 3) + ' 件/天 × ' + state.result.days + ' 天 = ' + fmt(r.onlineOther, 1) + ' 件</dd>' +
+      '<dt>线下其他</dt><dd>' + fmt(r.daily['线下其他'], 3) + ' 件/天 × ' + state.result.days + ' 天 = ' + fmt(r.offlineOther, 1) + ' 件</dd>' +
+      '<dt>经销商进货</dt><dd>' + fmt(r.daily['经销商'], 3) + ' 件/天 × ' + state.result.days + ' 天 = ' + fmt(r.dealerHist, 1) + ' 件</dd>' +
+      '</dl></div></div>';
+
+    html += '<div class="block"><div class="block-head">门店消耗</div><div class="block-body"><div class="formula">' +
+      '商品上市日：' + esc(r.launch || '无门店销售记录') + '<br>' +
+      '在营门店历史销量：' + fmt(r.storeQty, 1) + ' 件；Σ营业天数（与上市日后交集）：' + fmtInt(r.storeDays) + ' 店·天<br>' +
+      '每店每日系数：' + fmt(r.storeQty, 1) + ' ÷ ' + fmtInt(r.storeDays) + ' = <b>' + r.storeCoeff.toFixed(4) + '</b> 件/店/天<br>' +
+      '未来门店消耗：' + state.result.futureStores + ' 家 × ' + state.result.days + ' 天 × ' + r.storeCoeff.toFixed(4) + ' = <b>' + fmt(r.storeDemand, 1) + '</b> 件<br>' +
+      '经销商需求 = max(门店消耗, 经销商历史外推) = <b>' + fmt(r.dealer, 1) + '</b> 件' +
+      '</div></div></div>';
+
+    html += '<div class="block"><div class="block-head">合计</div><div class="block-body"><div class="formula">' +
+      '合计需求（未含冗余）= 天猫 ' + fmt(r.tmall, 1) + ' + 抖音 ' + fmt(r.douyin, 1) + ' + 线上其他 ' + fmt(r.onlineOther, 1) + ' + 线下其他 ' + fmt(r.offlineOther, 1) + ' + 经销商 ' + fmt(r.dealer, 1) + ' = <b>' + fmt(r.demandRaw, 1) + '</b> 件<br>' +
+      '× 1.2 = <b>' + fmt(r.demand, 1) + '</b> 件<br>' +
+      '− 在仓库存 ' + fmtInt(p.stockWarehouse) + ' = 欠数 <b>' + fmt(r.shortage, 1) + '</b> 件<br>' +
+      '建议生产：<b>' + (r.suggest > 0 ? fmtInt(r.suggest) + ' 件' : '无需补单') + '</b>' +
+      '</div></div></div>';
+
+    $('d-body').innerHTML = html;
+    $('drawer').classList.add('on');
+    $('drawer').setAttribute('aria-hidden', 'false');
+    $('mask').classList.add('on');
+  }
+  function closeDrawer() {
+    $('drawer').classList.remove('on');
+    $('drawer').setAttribute('aria-hidden', 'true');
+    $('mask').classList.remove('on');
+  }
+
+  /* ================= 事件 ================= */
+  function loadParams() {
+    try {
+      var raw = localStorage.getItem(PARAM_KEY);
+      if (raw) {
+        var p = JSON.parse(raw);
+        if (p && p.days > 0) state.params.days = Math.round(p.days);
+        if (p && p.stores >= 0) state.params.stores = Math.round(p.stores);
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function saveParams() {
+    try {
+      localStorage.setItem(PARAM_KEY, JSON.stringify(state.params));
+    } catch (e) { /* ignore */ }
+  }
+  function debounce(fn, ms) {
+    var t;
+    return function () {
+      clearTimeout(t);
+      t = setTimeout(fn, ms);
+    };
+  }
+
+  async function boot() {
+    loadParams();
+    $('in-days').value = state.params.days;
+    $('in-stores').value = state.params.stores;
+    renderUploads();
+    renderAll();
+
+    $('in-days').addEventListener('input', debounce(function () {
+      var v = Number($('in-days').value);
+      if (!isFinite(v) || v <= 0) return;
+      state.params.days = Math.min(365, Math.round(v));
+      saveParams();
+      renderAll();
+    }, 200));
+    $('in-stores').addEventListener('input', debounce(function () {
+      var v = Number($('in-stores').value);
+      if (!isFinite(v) || v < 0) return;
+      state.params.stores = Math.min(999, Math.round(v));
+      saveParams();
+      renderAll();
+    }, 200));
+    $('q').addEventListener('input', function (e) {
+      state.filter.q = e.target.value;
+      renderTable();
+    });
+    $('sel-cat').addEventListener('change', function (e) {
+      state.filter.cat = e.target.value;
+      renderTable();
+    });
+    $('sel-status').addEventListener('change', function (e) {
+      state.filter.status = e.target.value;
+      renderTable();
+    });
+    $('only-short').addEventListener('change', function (e) {
+      state.filter.onlyShort = e.target.checked;
+      renderTable();
+    });
+    $('btn-clear').addEventListener('click', clearAll);
+    $('d-close').addEventListener('click', closeDrawer);
+    $('mask').addEventListener('click', closeDrawer);
+
+    try {
+      var recs = await idbAll();
+      var stale = recs.some(function (r) { return r.schema !== SCHEMA; });
+      if (stale) {
+        await idbClear();
+        recs = [];
+      }
+      recs.forEach(function (r) {
+        var src = SOURCES.find(function (s) { return s.id === r.key; });
+        if (!src) return;
+        state.records[r.key] = r;
+        state.data[r.key] = r.data;
+      });
+      renderUploads();
+      renderAll();
+    } catch (err) {
+      console.error('IndexedDB 读取失败', err);
+      renderUploads();
+      renderAll();
+    }
+  }
+
+  boot();
+})();
+</script>
+</body>
+</html>
