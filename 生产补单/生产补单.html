@@ -160,7 +160,8 @@
   .drawer-head h2 { margin: 0; font-size: 17px; line-height: 1.4; }
   .drawer-head .meta { color: var(--ink-3); font-size: 12.5px; margin-top: 6px; }
   .close { border: 1px solid var(--line); background: #fff; border-radius: 8px; width: 34px; height: 34px; display: grid; place-items: center; cursor: pointer; color: var(--ink-3); font-size: 20px; flex: none; }
-  .drawer-body { overflow-y: auto; padding: 18px 22px 40px; display: grid; gap: 14px; align-content: start; }
+  .drawer-body { overflow-y: auto; min-height: 0; padding: 18px 22px 40px; display: flex; flex-direction: column; gap: 14px; }
+  .drawer-body > .block { flex: 0 0 auto; }
   .block { border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: var(--paper); }
   .block-head { padding: 9px 13px; background: var(--paper-soft); border-bottom: 1px solid var(--line); font-size: 12.5px; font-weight: 700; color: var(--ink-2); }
   .block-body { padding: 12px 13px; }
@@ -203,6 +204,10 @@
     </div>
     <div class="section-body">
       <div class="params">
+        <div class="field">
+          <label for="in-window">全渠道统计窗口（最近 N 天）</label>
+          <input id="in-window" type="number" min="1" max="365" step="1" value="90">
+        </div>
         <div class="field">
           <label for="in-days">预估天数</label>
           <input id="in-days" type="number" min="1" max="365" step="1" value="90">
@@ -280,7 +285,7 @@
   /* ================= 常量 ================= */
   var DB_NAME = 'toolsGoods.productionReplenish.v1';
   var DB_STORE = 'files';
-  var SCHEMA = 4; // 解析口径变化时 +1，旧缓存自动失效
+  var SCHEMA = 5; // 解析口径变化时 +1，旧缓存自动失效
   var PARAM_KEY = 'toolsGoods.productionReplenish.params.v1';
   var VALID_CHANNELS = ['天猫官旗', '抖音官旗', '线上其他', '经销商', '线下其他'];
   var GROWTH = 1.2;
@@ -336,7 +341,7 @@
   var state = {
     data: { master: null, omni: null, store: null, tmall: null, douyin: null },
     records: {},
-    params: { days: 90, stores: 30 },
+    params: { days: 90, stores: 30, omniWindow: 90 },
     rows: [],
     result: null,
     filter: { q: '', cat: 'all', status: 'all', onlyShort: false },
@@ -702,7 +707,7 @@
       return { products: [], byBarcode: {}, bySku: {}, byName: {}, meta: { count: 0, status: {}, categories: {}, totalWarehouse: 0, totalStore: 0, totalTransit: 0, totalDealer: 0 } };
     }
     if (sourceId === 'omni') {
-      return { byKey: {}, meta: { rows: 0, matched: 0, dropped: 0, droppedSkus: {}, unknownChannelRows: 0, unknownChannelQty: 0, negativeRows: 0, minDate: '', maxDate: '', channelQty: {}, channelRows: {} } };
+      return { byKey: {}, meta: { rows: 0, matched: 0, dropped: 0, droppedSkus: {}, unknownChannelRows: 0, unknownChannelQty: 0, negativeRows: 0, undated: 0, minDate: '', maxDate: '', channelQty: {}, channelRows: {} } };
     }
     if (sourceId === 'store') {
       return { byKey: {}, byStore: {}, meta: { rows: 0, matched: 0, unmatched: 0, refund: 0, minDate: '', maxDate: '', storeCount: 0 } };
@@ -754,6 +759,13 @@
     var slot = agg.byKey[key];
     if (!slot) { slot = { ch: {} }; agg.byKey[key] = slot; }
     slot.ch[channel] = (slot.ch[channel] || 0) + qty;
+    if (date) {
+      if (!slot.days) slot.days = {};
+      var dm = slot.days[channel] || (slot.days[channel] = {});
+      dm[date] = (dm[date] || 0) + qty;
+    } else {
+      agg.meta.undated++;
+    }
     agg.meta.channelQty[channel] = (agg.meta.channelQty[channel] || 0) + qty;
     agg.meta.channelRows[channel] = (agg.meta.channelRows[channel] || 0) + 1;
   }
@@ -893,6 +905,34 @@
     return list;
   }
 
+  function omniWindow(omni, requested) {
+    var maxDate = omni.meta.maxDate || '';
+    var minDate = omni.meta.minDate || '';
+    var n = Math.max(1, Math.round(requested || 90));
+    var out = { start: '', end: '', days: 0, requested: n, limited: false, perKey: {}, channelQty: {} };
+    if (!maxDate) return out;
+    var start = addDays(maxDate, -(n - 1));
+    if (minDate && start < minDate) { start = minDate; out.limited = true; }
+    out.start = start;
+    out.end = maxDate;
+    out.days = dayDiff(start, maxDate) + 1;
+    Object.keys(omni.byKey).forEach(function (key) {
+      var daysMap = omni.byKey[key].days || {};
+      var sums = {};
+      VALID_CHANNELS.forEach(function (c) {
+        var m = daysMap[c] || {};
+        var s = 0;
+        for (var d in m) {
+          if (d && d >= start && d <= maxDate) s += m[d];
+        }
+        sums[c] = s;
+        out.channelQty[c] = (out.channelQty[c] || 0) + s;
+      });
+      out.perKey[key] = sums;
+    });
+    return out;
+  }
+
   function compute() {
     var master = state.data.master;
     var omni = state.data.omni;
@@ -905,13 +945,16 @@
     var futureStores = Math.max(0, Math.round(state.params.stores || 0));
     var omniDays = omni.meta.minDate && omni.meta.maxDate ? dayDiff(omni.meta.minDate, omni.meta.maxDate) + 1 : 0;
     if (!omniDays) omniDays = 1;
+    var win = omniWindow(omni, state.params.omniWindow);
+    var winDays = win.days || 1;
 
     var spans = storeSpans(store);
     var activeSpans = spans.filter(function (s) { return !s.closed; });
     var storeEnd = store.meta.maxDate;
 
     var total = {
-      count: master.products.length, omniDays: omniDays, activeStores: activeSpans.length,
+      count: master.products.length, omniDays: omniDays, window: win, winDays: winDays,
+      activeStores: activeSpans.length,
       closedStores: spans.filter(function (s) { return s.closed; }),
       days: days, futureStores: futureStores,
       demand: 0, shortage: 0, shortCount: 0,
@@ -921,8 +964,9 @@
     var rows = master.products.map(function (p) {
       var key = p.barcode;
       var ch = (omni.byKey[key] && omni.byKey[key].ch) || {};
+      var wch = win.perKey[key] || {};
       var daily = {};
-      VALID_CHANNELS.forEach(function (c) { daily[c] = (ch[c] || 0) / omniDays; });
+      VALID_CHANNELS.forEach(function (c) { daily[c] = (wch[c] || 0) / winDays; });
 
       var tmallHist = daily['天猫官旗'] * days;
       var tmallFc = 0;
@@ -976,7 +1020,7 @@
       if (shortage > 0) { total.shortage += shortage; total.shortCount++; }
 
       return {
-        key: key, p: p, ch: ch, daily: daily, omniDays: omniDays,
+        key: key, p: p, ch: ch, daily: daily, omniDays: omniDays, win: win, winDays: winDays,
         tmallHist: tmallHist, tmallFc: tmallFc, tmall: tmallDemand, tmallForecast: tmall ? tmall.byKey[key] : null,
         douyinHist: douyinHist, douyinFc: douyinFc, douyin: douyinDemand, douyinForecast: douyin ? douyin.byKey[key] : null,
         onlineOther: onlineOther, offlineOther: offlineOther,
@@ -1124,7 +1168,13 @@
     var loaded = SOURCES.filter(function (s) { return !!state.records[s.id]; }).length;
     tags.push('<span class="tag">已缓存 <b>' + loaded + ' / 5</b> 个文件</span>');
     if (master) tags.push('<span class="tag">基表 <b>' + fmtInt(master.meta.count) + '</b> 款</span>');
-    if (omni) tags.push('<span class="tag">全渠道 <b>' + esc(omni.meta.minDate) + ' ~ ' + esc(omni.meta.maxDate) + '</b> · ' + fmtInt(omni.meta.matched) + ' 行</span>');
+    if (omni) {
+      tags.push('<span class="tag">全渠道 <b>' + esc(omni.meta.minDate) + ' ~ ' + esc(omni.meta.maxDate) + '</b> · ' + fmtInt(omni.meta.matched) + ' 行</span>');
+      if (state.result && state.result.window) {
+        var w = state.result.window;
+        tags.push('<span class="tag">统计窗口 <b>' + esc(w.start) + ' ~ ' + esc(w.end) + '</b> · ' + w.days + ' 天' + (w.limited ? '（已截到数据起点）' : '') + '</span>');
+      }
+    }
     if (store) {
       var spans = storeSpans(store);
       var active = spans.filter(function (s) { return !s.closed; }).length;
@@ -1136,9 +1186,10 @@
 
   function renderParams() {
     var note = [];
-    note.push('天猫 / 抖音预估覆盖 12/1/2 三个月，按 <b>三月合计 ÷ 90 × 天数</b> 折算，再与历史日销外推取高。');
+    note.push('全渠道统计窗口：从全渠道明细的最大日期往前推 N 天（默认 90 天），只作用于天猫 / 抖音的历史外推基线、线上其他、线下其他、经销商历史进货系数；门店系数与它无关。');
+    note.push('天猫 / 抖音预估覆盖 12/1/2 三个月，按 <b>三月合计 ÷ 90 × 预估天数</b> 折算，再与窗口历史日销 × 预估天数取高。');
     note.push('门店系数 = 商品在在营门店的总销量 ÷ Σ各店营业天数（营业区间与商品上市日之后的交集）；未来门店数按总店数理解。');
-    note.push('已闭店 3 家不参与门店系数平均；库存只扣【在仓库存】。');
+    note.push('已闭店 3 家不参与门店系数平均；库存只扣【在仓库存】。三个参数（窗口 / 预估天数 / 未来门店数）互不影响，改任一即时重算。');
     $('param-note').innerHTML = note.map(function (t) { return '<div>' + t + '</div>'; }).join('');
   }
 
@@ -1150,7 +1201,10 @@
       $('result-time').textContent = '';
       return;
     }
-    $('result-time').textContent = '数据截至 ' + (r.storeEnd || '') + ' · 参数：' + r.days + ' 天 / ' + r.futureStores + ' 家未来门店';
+    var win = r.window || {};
+    $('result-time').textContent = '数据截至 ' + (r.storeEnd || '')
+      + ' · 全渠道窗口 ' + (win.start || '') + ' ~ ' + (win.end || '') + '（' + (win.days || 0) + ' 天）'
+      + ' · 预估 ' + r.days + ' 天 / ' + r.futureStores + ' 家未来门店';
     var items = [
       { k: '参与计算商品', v: fmtInt(r.count), u: '款' },
       { k: '产生补单建议', v: fmtInt(r.shortCount), u: '款', cls: 'warn' },
@@ -1163,6 +1217,7 @@
       { k: '门店消耗预估', v: fmt(r.channel.store, 0), u: '件' },
       { k: '经销商需求', v: fmt(r.channel.dealer, 0), u: '件' },
       { k: '在仓库存', v: fmtInt(state.data.master.meta.totalWarehouse), u: '件' },
+      { k: '全渠道统计窗口', v: fmtInt(win.days || 0), u: '天' },
       { k: '全渠道覆盖', v: fmtInt(r.omniDays), u: '天' },
       { k: '在营门店', v: fmtInt(r.activeStores), u: '家' }
     ];
@@ -1274,7 +1329,7 @@
   function renderMethod() {
     var lines = [];
     lines.push('<ol>' +
-      '<li>全渠道：按「出库时间」起止日算覆盖天数，商品 × 渠道日销系数 = 该渠道总销量 ÷ 覆盖天数；剔除「其他」渠道与不在基表的赠品行。</li>' +
+      '<li>全渠道统计窗口：从全渠道明细的最大日期往前推 N 天（默认 90 天），窗口内渠道销量 ÷ 窗口天数 = 渠道日销系数；线上其他、线下其他、经销商历史进货以及天猫 / 抖音的历史外推基线都使用该窗口。窗口与预估天数、未来门店数相互独立，改任一即时重算。门店系数不受窗口影响。</li>' +
       '<li>门店：商品上市日 = 所有门店中该商品首次销售日；单店营业天数 = 门店营业区间（首销日 → 闭店日 / 数据末日）与上市日之后的交集；每店每日系数 = 商品总销量 ÷ Σ各店营业天数。</li>' +
       '<li>闭店：连续 7 天无任何销售，则这 7 天第一天记为闭店；已闭店门店不参与门店系数。当前已闭店 3 家。</li>' +
       '<li>天猫 / 抖音：上传三个月预估合计 ÷ 90 × 天数，与全渠道该渠道历史日销 × 天数取高；预估天数改变时等比折算。</li>' +
@@ -1288,6 +1343,10 @@
       var m = state.data.omni.meta;
       q.push('全渠道 ' + fmtInt(m.rows) + ' 行：匹配 ' + fmtInt(m.matched) + ' 行，剔除 ' + fmtInt(m.dropped) + ' 行（' + Object.keys(m.droppedSkus).length + ' 个 SKU）；渠道「其他」剔除 ' + fmtInt(m.unknownChannelRows) + ' 行 / ' + fmt(m.unknownChannelQty, 0) + ' 件；负数量 ' + fmtInt(m.negativeRows) + ' 行按净销量计入。');
       q.push('渠道合计：' + VALID_CHANNELS.map(function (c) { return c + ' ' + fmt(m.channelQty[c] || 0, 0) + ' 件'; }).join(' · '));
+      if (state.result && state.result.window) {
+        var w = state.result.window;
+        q.push('全渠道统计窗口：' + esc(w.start) + ' ~ ' + esc(w.end) + '（' + w.days + ' 天，请求 ' + w.requested + ' 天' + (w.limited ? '，已截到数据起点' : '') + '）；窗口内渠道合计：' + VALID_CHANNELS.map(function (c) { return c + ' ' + fmt(w.channelQty[c] || 0, 0) + ' 件'; }).join(' · '));
+      }
     }
     if (state.data.store) {
       var s = state.data.store.meta;
@@ -1306,11 +1365,11 @@
   }
 
   function renderAll() {
-    renderHero();
-    renderParams();
     var r = compute();
     state.result = r;
     state.rows = r ? r.rows : [];
+    renderHero();
+    renderParams();
     renderKpis();
     renderFilters();
     renderTable();
@@ -1336,24 +1395,26 @@
       '<dt>在途 / 经销商</dt><dd>' + fmtInt(p.stockTransit) + ' / ' + fmtInt(p.stockDealer) + '（仅展示，不参与欠数）</dd>' +
       '</dl></div></div>';
 
+    var win = state.result.window || {};
+    var winNote = '（窗口 ' + esc(win.start || '') + ' ~ ' + esc(win.end || '') + ' · ' + (win.days || 0) + ' 天）';
     html += '<div class="block"><div class="block-head">天猫官旗</div><div class="block-body"><div class="formula">' +
-      '历史日销 ' + fmt(r.daily['天猫官旗'], 3) + ' 件/天 × ' + state.result.days + ' 天 = <b>' + fmt(r.tmallHist, 1) + '</b> 件<br>' +
+      '历史日销 ' + fmt(r.daily['天猫官旗'], 3) + ' 件/天' + winNote + ' × ' + state.result.days + ' 天 = <b>' + fmt(r.tmallHist, 1) + '</b> 件<br>' +
       (r.tmallForecast
         ? '上传预估（12/1/2 月）' + fmt(r.tmallForecast[0], 0) + ' / ' + fmt(r.tmallForecast[1], 0) + ' / ' + fmt(r.tmallForecast[2], 0) + '，折算 ' + fmt(r.tmallFc, 1) + ' 件<br>'
         : '无上传预估（该款不在天猫预估文件）<br>') +
       '取高：<b>' + fmt(r.tmall, 1) + '</b> 件</div></div></div>';
 
     html += '<div class="block"><div class="block-head">抖音官旗</div><div class="block-body"><div class="formula">' +
-      '历史日销 ' + fmt(r.daily['抖音官旗'], 3) + ' 件/天 × ' + state.result.days + ' 天 = <b>' + fmt(r.douyinHist, 1) + '</b> 件<br>' +
+      '历史日销 ' + fmt(r.daily['抖音官旗'], 3) + ' 件/天' + winNote + ' × ' + state.result.days + ' 天 = <b>' + fmt(r.douyinHist, 1) + '</b> 件<br>' +
       (r.douyinForecast
         ? '上传预估（T+1/T+2/T+3）' + fmt(r.douyinForecast[0], 0) + ' / ' + fmt(r.douyinForecast[1], 0) + ' / ' + fmt(r.douyinForecast[2], 0) + '，折算 ' + fmt(r.douyinFc, 1) + ' 件<br>'
         : '无上传预估（该款不在抖音预估文件）<br>') +
       '取高：<b>' + fmt(r.douyin, 1) + '</b> 件</div></div></div>';
 
     html += '<div class="block"><div class="block-head">线上其他 / 线下其他 / 经销商历史</div><div class="block-body"><dl class="kv">' +
-      '<dt>线上其他</dt><dd>' + fmt(r.daily['线上其他'], 3) + ' 件/天 × ' + state.result.days + ' 天 = ' + fmt(r.onlineOther, 1) + ' 件</dd>' +
-      '<dt>线下其他</dt><dd>' + fmt(r.daily['线下其他'], 3) + ' 件/天 × ' + state.result.days + ' 天 = ' + fmt(r.offlineOther, 1) + ' 件</dd>' +
-      '<dt>经销商进货</dt><dd>' + fmt(r.daily['经销商'], 3) + ' 件/天 × ' + state.result.days + ' 天 = ' + fmt(r.dealerHist, 1) + ' 件</dd>' +
+      '<dt>线上其他</dt><dd>' + fmt(r.daily['线上其他'], 3) + ' 件/天' + winNote + ' × ' + state.result.days + ' 天 = ' + fmt(r.onlineOther, 1) + ' 件</dd>' +
+      '<dt>线下其他</dt><dd>' + fmt(r.daily['线下其他'], 3) + ' 件/天' + winNote + ' × ' + state.result.days + ' 天 = ' + fmt(r.offlineOther, 1) + ' 件</dd>' +
+      '<dt>经销商进货</dt><dd>' + fmt(r.daily['经销商'], 3) + ' 件/天' + winNote + ' × ' + state.result.days + ' 天 = ' + fmt(r.dealerHist, 1) + ' 件</dd>' +
       '</dl></div></div>';
 
     html += '<div class="block"><div class="block-head">门店消耗</div><div class="block-body"><div class="formula">' +
@@ -1390,6 +1451,7 @@
         var p = JSON.parse(raw);
         if (p && p.days > 0) state.params.days = Math.round(p.days);
         if (p && p.stores >= 0) state.params.stores = Math.round(p.stores);
+        if (p && p.omniWindow > 0) state.params.omniWindow = Math.min(365, Math.max(1, Math.round(p.omniWindow)));
       }
     } catch (e) { /* ignore */ }
   }
@@ -1408,11 +1470,19 @@
 
   async function boot() {
     loadParams();
+    $('in-window').value = state.params.omniWindow;
     $('in-days').value = state.params.days;
     $('in-stores').value = state.params.stores;
     renderUploads();
     renderAll();
 
+    $('in-window').addEventListener('input', debounce(function () {
+      var v = Number($('in-window').value);
+      if (!isFinite(v) || v <= 0) return;
+      state.params.omniWindow = Math.min(365, Math.round(v));
+      saveParams();
+      renderAll();
+    }, 200));
     $('in-days').addEventListener('input', debounce(function () {
       var v = Number($('in-days').value);
       if (!isFinite(v) || v <= 0) return;
