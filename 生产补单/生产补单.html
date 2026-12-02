@@ -136,6 +136,11 @@
   .name { max-width: 330px; overflow: hidden; text-overflow: ellipsis; }
   .muted { color: var(--ink-3); }
   .num-sub { display: block; font-size: 10.5px; color: var(--ink-3); font-weight: 400; margin-top: 1px; }
+  .src-upload { color: #7C3AED; font-weight: 700; }
+  .src-hist { color: #0E7490; font-weight: 700; }
+  .src-none { color: var(--ink-3); font-weight: 400; }
+  .src-store { color: #B45309; font-weight: 700; }
+  .src-dealer { color: #1D4ED8; font-weight: 700; }
 
   .empty { padding: 44px 20px; text-align: center; color: var(--ink-3); border: 1px dashed var(--border-strong); border-radius: 10px; }
   .warn-list { display: grid; gap: 7px; }
@@ -1316,11 +1321,19 @@
   }
 
   function forecastSourceTag(hist, fc, fcData) {
-    var txt;
-    if (!fcData) txt = '仅历史销售';
-    else if (fc > hist) txt = '取上传预估';
-    else txt = '取历史销售';
-    return '<span class="num-sub">' + txt + '</span>';
+    var txt, cls;
+    if (!fcData) { txt = '仅历史销售'; cls = 'src-none'; }
+    else if (fc > hist) { txt = '取上传预估'; cls = 'src-upload'; }
+    else { txt = '取历史销售'; cls = 'src-hist'; }
+    return '<span class="num-sub ' + cls + '">' + txt + '</span>';
+  }
+
+  function dealerSourceTag(storeDemand, dealerHist) {
+    var txt, cls;
+    if (dealerHist > storeDemand) { txt = '取历史进货'; cls = 'src-dealer'; }
+    else if (storeDemand > 0) { txt = '取门店预估'; cls = 'src-store'; }
+    else { txt = '无需求'; cls = 'src-none'; }
+    return '<span class="num-sub ' + cls + '">' + txt + '</span>';
   }
 
   function renderTable() {
@@ -1338,12 +1351,12 @@
     }
     var head = '<thead><tr>' +
       '<th class="left">商品</th><th class="left">条码</th><th class="left">分类</th><th class="left">状态</th>' +
-      '<th>天猫官旗<span class="num-sub">历史 / 上传 取高</span></th>' +
-      '<th>抖音官旗<span class="num-sub">历史 / 上传 取高</span></th>' +
-      '<th>线上其他<span class="num-sub">历史销售</span></th>' +
-      '<th>线下其他<span class="num-sub">历史销售</span></th>' +
-      '<th>门店消耗<span class="num-sub">门店历史系数</span></th>' +
-      '<th>经销商<span class="num-sub">门店 / 历史 取高</span></th>' +
+      '<th>天猫官旗<span class="num-sub"><span class="src-hist">历史</span> / <span class="src-upload">上传</span> 取高</span></th>' +
+      '<th>抖音官旗<span class="num-sub"><span class="src-hist">历史</span> / <span class="src-upload">上传</span> 取高</span></th>' +
+      '<th>线上其他<span class="num-sub src-hist">历史销售</span></th>' +
+      '<th>线下其他<span class="num-sub src-hist">历史销售</span></th>' +
+      '<th>门店消耗<span class="num-sub src-hist">门店历史系数</span></th>' +
+      '<th>经销商<span class="num-sub"><span class="src-store">门店</span> / <span class="src-dealer">历史</span> 取高</span></th>' +
       '<th>合计需求<br><span class="num-sub">含 20% 冗余</span></th><th>在仓库存</th><th>欠数</th><th>建议生产</th>' +
       '</tr></thead>';
     var body = list.map(function (r, i) {
@@ -1357,7 +1370,7 @@
         '<td>' + fmt(r.onlineOther, 0) + '</td>' +
         '<td>' + fmt(r.offlineOther, 0) + '</td>' +
         '<td>' + fmt(r.storeDemand, 0) + '<span class="num-sub">系数 ' + r.storeCoeff.toFixed(3) + '</span></td>' +
-        '<td>' + fmt(r.dealer, 0) + '</td>' +
+        '<td>' + fmt(r.dealer, 0) + dealerSourceTag(r.storeDemand, r.dealerHist) + '</td>' +
         '<td><b>' + fmt(r.demand, 0) + '</b></td>' +
         '<td>' + fmtInt(r.p.stockWarehouse) + '</td>' +
         '<td class="short">' + (r.shortage > 0 ? fmt(r.shortage, 0) : '—') + '</td>' +
