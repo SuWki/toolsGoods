@@ -118,7 +118,7 @@
   .check input { width: 15px; height: 15px; accent-color: var(--accent); }
 
   .table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; max-height: 72vh; }
-  table { border-collapse: collapse; width: 100%; min-width: 1360px; font-size: 12.5px; background: #fff; }
+  table { border-collapse: collapse; width: 100%; min-width: 1440px; font-size: 12.5px; background: #fff; }
   thead th {
     position: sticky; top: 0; z-index: 2; background: #F3F7FD; color: var(--ink-2); font-weight: 700;
     text-align: right; padding: 9px 10px; border-bottom: 1px solid var(--line); white-space: nowrap;
@@ -141,6 +141,9 @@
   .src-none { color: var(--ink-3); font-weight: 400; }
   .src-store { color: #B45309; font-weight: 700; }
   .src-dealer { color: #1D4ED8; font-weight: 700; }
+  .thumb { width: 40px; height: 40px; border-radius: 8px; border: 1px solid var(--line); background: #fff; display: grid; place-items: center; overflow: hidden; flex: none; }
+  .thumb img { width: 100%; height: 100%; object-fit: contain; display: block; }
+  .thumb.none { background: var(--paper-soft); color: var(--ink-3); font-size: 10px; border-style: dashed; }
 
   .empty { padding: 44px 20px; text-align: center; color: var(--ink-3); border: 1px dashed var(--border-strong); border-radius: 10px; }
   .warn-list { display: grid; gap: 7px; }
@@ -259,6 +262,15 @@
           <option value="停产">停产</option>
           <option value="暂停">暂停</option>
         </select>
+        <select class="sel" id="sel-sort" title="排序方式">
+          <option value="default">默认排序（欠数 ↓）</option>
+          <option value="id-asc">ID 升序 ↑</option>
+          <option value="id-desc">ID 降序 ↓</option>
+          <option value="short-desc">欠数 降序 ↓</option>
+          <option value="short-asc">欠数 升序 ↑</option>
+          <option value="suggest-desc">建议生产 降序 ↓</option>
+          <option value="suggest-asc">建议生产 升序 ↑</option>
+        </select>
         <label class="check"><input type="checkbox" id="only-short"> 只看有欠数</label>
       </div>
       <div id="table-host"></div>
@@ -294,7 +306,7 @@
   /* ================= 常量 ================= */
   var DB_NAME = 'toolsGoods.productionReplenish.v1';
   var DB_STORE = 'files';
-  var SCHEMA = 6; // 解析口径变化时 +1，旧缓存自动失效
+  var SCHEMA = 7; // 解析口径变化时 +1，旧缓存自动失效
   var PARAM_KEY = 'toolsGoods.productionReplenish.params.v1';
   var VALID_CHANNELS = ['天猫官旗', '抖音官旗', '线上其他', '经销商', '线下其他'];
   var GROWTH = 1.2;
@@ -305,7 +317,8 @@
       id: 'master', no: 1, label: '商品信息基表', sub: '商品库存同步 ·「商品总览」',
       sheets: ['商品总览'],
       fields: {
-        barcode: ['条码'], name: ['产品名称', '商品名称'], sku: ['货号'], spec: ['净含量/规格', '规格'],
+        barcode: ['条码'], id: ['id', 'ID', '商品ID', '商品 ID'], image: ['图片', '商品图片'],
+        name: ['产品名称', '商品名称'], sku: ['货号'], spec: ['净含量/规格', '规格'],
         cat: ['分类'], price: ['零售价'], status: ['生产备注'], scentStop: ['香型停产'],
         stockWarehouse: ['在仓库存'], stockStore: ['门店库存'], stockTotal: ['总库存数量'],
         stockTransit: ['在途库存'], stockDealer: ['经销商库存']
@@ -353,7 +366,7 @@
     params: { days: 90, stores: 30, omniWindow: 90, storeWindow: 90 },
     rows: [],
     result: null,
-    filter: { q: '', cat: 'all', status: 'all', onlyShort: false },
+    filter: { q: '', cat: 'all', status: 'all', onlyShort: false, sort: 'default' },
     busy: false,
     currentRow: null
   };
@@ -712,6 +725,70 @@
     return new TextDecoder('utf-8').decode(data);
   }
 
+  async function readZipBytes(zip, name) {
+    var parts = [];
+    var found = await streamEntry(zip, name, function (chunk) { parts.push(chunk); });
+    if (!found) return null;
+    var len = 0, i;
+    for (i = 0; i < parts.length; i++) len += parts[i].length;
+    var out = new Uint8Array(len), off = 0;
+    for (i = 0; i < parts.length; i++) { out.set(parts[i], off); off += parts[i].length; }
+    return out;
+  }
+  function bytesToBase64(u8) {
+    var chunk = 0x8000, str = '';
+    for (var i = 0; i < u8.length; i += chunk) {
+      str += String.fromCharCode.apply(null, u8.subarray(i, i + chunk));
+    }
+    return btoa(str);
+  }
+
+  /* ---- 内嵌图片（WPS cellimages，图片列存放 DISPIMG ID） ---- */
+  var IMG_MIME = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', webp: 'image/webp', gif: 'image/gif', bmp: 'image/bmp' };
+  var IMG_BATCH = 20;
+  function mimeOf(target) {
+    var ext = String(target || '').split('.').pop().toLowerCase();
+    return IMG_MIME[ext] || 'image/png';
+  }
+  async function parseCellImages(zip, onProgress) {
+    var map = new Map();
+    var relsXml = await readZipText(zip, 'xl/_rels/cellimages.xml.rels');
+    var ciXml = await readZipText(zip, 'xl/cellimages.xml');
+    if (!relsXml || !ciXml) return map;
+    var rels = {};
+    var rr = /<Relationship\b[^>]*\bId="([^"]+)"[^>]*\bTarget="([^"]+)"/g, rm;
+    while ((rm = rr.exec(relsXml)) !== null) rels[rm[1]] = rm[2];
+    var pairs = [], seen = {};
+    var chunks = ciXml.split(/<\/[^>]*cellImage>/i);
+    chunks.forEach(function (chunk) {
+      var nm = chunk.match(/\bname="(ID_[0-9A-Fa-f]+)"/i);
+      var em = chunk.match(/\br:embed="([^"]+)"/);
+      if (!nm || !em) return;
+      var target = rels[em[1]] || '';
+      if (!target) return;
+      var path = target.replace(/^\//, '');
+      if (!/^xl\//.test(path)) path = 'xl/' + path;
+      pairs.push([nm[1], path]);
+      seen[path] = true;
+    });
+    var paths = Object.keys(seen);
+    var urlByPath = {};
+    for (var i = 0; i < paths.length; i += IMG_BATCH) {
+      var batch = paths.slice(i, i + IMG_BATCH);
+      for (var j = 0; j < batch.length; j++) {
+        var bytes = await readZipBytes(zip, batch[j]);
+        if (bytes && bytes.length) urlByPath[batch[j]] = 'data:' + mimeOf(batch[j]) + ';base64,' + bytesToBase64(bytes);
+      }
+      if (onProgress) onProgress(Math.min(i + IMG_BATCH, paths.length), paths.length);
+      await nextTick();
+    }
+    pairs.forEach(function (pr) {
+      var url = urlByPath[pr[1]];
+      if (url) map.set(pr[0], url);
+    });
+    return map;
+  }
+
   function createAgg(sourceId) {
     if (sourceId === 'master') {
       return { products: [], byBarcode: {}, bySku: {}, byName: {}, meta: { count: 0, status: {}, categories: {}, totalWarehouse: 0, totalStore: 0, totalTransit: 0, totalDealer: 0 } };
@@ -725,13 +802,17 @@
     return { byKey: {}, meta: { rows: 0, matched: 0, unmatched: 0, extra: [], missing: [], total: [0, 0, 0] } };
   }
 
-  function consumeMaster(agg, r) {
+  function consumeMaster(agg, r, ctx) {
     var bc = cleanBarcode(r.barcode);
     if (!bc) return;
     var name = trim(r.name);
     var sku = trim(r.sku);
+    var imgRaw = unescapeXml(trim(r.image));
+    var idm = imgRaw.match(/ID_[0-9A-Fa-f]+/i);
+    var imageUrl = idm && ctx && ctx.images ? (ctx.images.get(idm[0]) || '') : '';
     var p = {
-      barcode: bc, name: name, sku: sku, spec: trim(r.spec), cat: trim(r.cat) || '未分类',
+      barcode: bc, id: trim(r.id), imageUrl: imageUrl,
+      name: name, sku: sku, spec: trim(r.spec), cat: trim(r.cat) || '未分类',
       price: num(r.price), status: trim(r.status) || '正常', scentStop: trim(r.scentStop),
       stockWarehouse: num(r.stockWarehouse), stockStore: num(r.stockStore),
       stockTotal: num(r.stockTotal), stockTransit: num(r.stockTransit), stockDealer: num(r.stockDealer)
@@ -841,13 +922,19 @@
     }
     if (onProgress) onProgress('读取共享字符串…', 9);
     var ss = parseSharedStrings(await readZipText(zip, 'xl/sharedStrings.xml'));
+    var ctx = {};
+    if (source.id === 'master') {
+      if (onProgress) onProgress('解析商品图片…', 10);
+      ctx.images = await parseCellImages(zip, function (done, total) {
+        if (onProgress) onProgress('解析商品图片… ' + done + '/' + total, 10);
+      });
+    }
     if (onProgress) onProgress('解析「' + sheet.name + '」…', 12);
     var agg = createAgg(source.id);
     var wanted = null;
     var map = null;
     var headerRow = 0;
     var rowNo = 0;
-    var ctx = {};
     await eachRowStream(zip, sheet.path, function (rowXml) {
       rowNo++;
       if (!map) {
@@ -862,7 +949,7 @@
       Object.keys(source.fields).forEach(function (f) {
         rec[f] = map[f] ? c[map[f]] : '';
       });
-      if (source.id === 'master') consumeMaster(agg, rec);
+      if (source.id === 'master') consumeMaster(agg, rec, ctx);
       else if (source.id === 'omni') consumeOmni(agg, rec, master, ctx);
       else if (source.id === 'store') consumeStore(agg, rec, master);
       else if (source.id === 'tmall') consumeTmall(agg, rec, master);
@@ -1082,6 +1169,9 @@
   /* ================= 渲染 ================= */
   function prettyName(n) {
     return String(n || '').replace(/^([0-9a-f]{8}-[0-9a-f-]{20,}_)+/i, '');
+  }
+  function displayName(n) {
+    return String(n || '').replace(/^\s*[【\[]?\s*BLACK\s*PAW\s*黑爪\s*[】\]]?\s*/i, '');
   }
   function renderUploads() {
     var host = $('uploads');
@@ -1308,7 +1398,7 @@
   function filteredRows() {
     var f = state.filter;
     var q = trim(f.q).toLowerCase();
-    return state.rows.filter(function (r) {
+    var list = state.rows.filter(function (r) {
       if (f.onlyShort && !(r.shortage > 0)) return false;
       if (f.cat !== 'all' && r.p.cat !== f.cat) return false;
       if (f.status !== 'all' && r.p.status !== f.status) return false;
@@ -1318,6 +1408,28 @@
       }
       return true;
     });
+    var sort = f.sort || 'default';
+    if (sort !== 'default') {
+      var parts = sort.split('-');
+      var key = parts[0], dir = parts[1] === 'asc' ? 1 : -1;
+      if (key === 'id') {
+        list.sort(function (a, b) { return cmpId(a.p.id, b.p.id) * dir; });
+      } else {
+        var field = key === 'short' ? 'shortage' : 'suggest';
+        list.sort(function (a, b) { return ((a[field] || 0) - (b[field] || 0)) * dir; });
+      }
+    }
+    return list;
+  }
+
+  function cmpId(a, b) {
+    var x = trim(a), y = trim(b);
+    var nx = Number(x), ny = Number(y);
+    var vx = x !== '' && isFinite(nx), vy = y !== '' && isFinite(ny);
+    if (vx && vy) return nx - ny;
+    if (vx) return -1;
+    if (vy) return 1;
+    return x.localeCompare(y, 'zh-CN');
   }
 
   function forecastSourceTag(hist, fc, fcData) {
@@ -1336,6 +1448,13 @@
     return '<span class="num-sub ' + cls + '">' + txt + '</span>';
   }
 
+  function productThumb(p) {
+    if (p.imageUrl) {
+      return '<div class="thumb"><img src="' + esc(p.imageUrl) + '" alt="" loading="lazy"></div>';
+    }
+    return '<div class="thumb none">无图</div>';
+  }
+
   function renderTable() {
     var host = $('table-host');
     if (!state.result) {
@@ -1350,7 +1469,7 @@
       return;
     }
     var head = '<thead><tr>' +
-      '<th class="left">商品</th><th class="left">条码</th><th class="left">分类</th><th class="left">状态</th>' +
+      '<th class="left">图片</th><th class="left">ID</th><th class="left">商品</th><th class="left">条码</th><th class="left">分类</th><th class="left">状态</th>' +
       '<th>天猫官旗<span class="num-sub"><span class="src-hist">历史</span> / <span class="src-upload">上传</span> 取高</span></th>' +
       '<th>抖音官旗<span class="num-sub"><span class="src-hist">历史</span> / <span class="src-upload">上传</span> 取高</span></th>' +
       '<th>线上其他<span class="num-sub src-hist">历史销售</span></th>' +
@@ -1361,7 +1480,9 @@
       '</tr></thead>';
     var body = list.map(function (r, i) {
       return '<tr data-bc="' + esc(r.key) + '" class="' + (r.shortage > 0 ? 'short' : '') + '">' +
-        '<td class="left name" title="' + esc(r.p.name) + '">' + esc(r.p.name) + '<span class="num-sub">' + esc(r.p.sku || '') + '</span></td>' +
+        '<td class="left">' + productThumb(r.p) + '</td>' +
+        '<td class="left muted">' + esc(r.p.id || '—') + '</td>' +
+        '<td class="left name" title="' + esc(displayName(r.p.name)) + '">' + esc(displayName(r.p.name)) + '<span class="num-sub">' + esc(r.p.sku || '') + '</span></td>' +
         '<td class="left muted">' + esc(r.p.barcode) + '</td>' +
         '<td class="left">' + esc(r.p.cat) + '</td>' +
         '<td class="left">' + statusPill(r.p.status) + '</td>' +
@@ -1380,6 +1501,14 @@
     host.innerHTML = '<div class="table-wrap"><table>' + head + '<tbody>' + body + '</tbody></table></div>';
     host.querySelectorAll('tbody tr').forEach(function (tr) {
       tr.addEventListener('click', function () { openDrawer(tr.dataset.bc); });
+    });
+    host.querySelectorAll('.thumb img').forEach(function (img) {
+      img.addEventListener('error', function () {
+        var box = img.parentNode;
+        if (!box) return;
+        box.classList.add('none');
+        box.textContent = '无图';
+      });
     });
   }
 
@@ -1454,7 +1583,7 @@
     if (!r || !state.result) return;
     state.currentRow = r;
     var p = r.p;
-    $('d-title').textContent = p.name;
+    $('d-title').textContent = displayName(p.name);
     $('d-meta').innerHTML = esc(p.barcode) + ' · ' + esc(p.sku || '无货号') + ' · ' + esc(p.spec || '') + ' · ' + esc(p.cat) + ' · ' + statusPill(p.status);
     var html = '';
     html += '<div class="block"><div class="block-head">商品基础信息</div><div class="block-body"><dl class="kv">' +
@@ -1590,6 +1719,10 @@
     });
     $('sel-status').addEventListener('change', function (e) {
       state.filter.status = e.target.value;
+      renderTable();
+    });
+    $('sel-sort').addEventListener('change', function (e) {
+      state.filter.sort = e.target.value;
       renderTable();
     });
     $('only-short').addEventListener('change', function (e) {
