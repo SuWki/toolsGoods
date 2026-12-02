@@ -1315,6 +1315,14 @@
     });
   }
 
+  function forecastSourceTag(hist, fc, fcData) {
+    var txt;
+    if (!fcData) txt = '仅历史销售';
+    else if (fc > hist) txt = '取上传预估';
+    else txt = '取历史销售';
+    return '<span class="num-sub">' + txt + '</span>';
+  }
+
   function renderTable() {
     var host = $('table-host');
     if (!state.result) {
@@ -1330,8 +1338,13 @@
     }
     var head = '<thead><tr>' +
       '<th class="left">商品</th><th class="left">条码</th><th class="left">分类</th><th class="left">状态</th>' +
-      '<th>天猫官旗</th><th>抖音官旗</th><th>线上其他</th><th>线下其他</th>' +
-      '<th>门店消耗</th><th>经销商</th><th>合计需求<br><span class="num-sub">含 20% 冗余</span></th><th>在仓库存</th><th>欠数</th><th>建议生产</th>' +
+      '<th>天猫官旗<span class="num-sub">历史 / 上传 取高</span></th>' +
+      '<th>抖音官旗<span class="num-sub">历史 / 上传 取高</span></th>' +
+      '<th>线上其他<span class="num-sub">历史销售</span></th>' +
+      '<th>线下其他<span class="num-sub">历史销售</span></th>' +
+      '<th>门店消耗<span class="num-sub">门店历史系数</span></th>' +
+      '<th>经销商<span class="num-sub">门店 / 历史 取高</span></th>' +
+      '<th>合计需求<br><span class="num-sub">含 20% 冗余</span></th><th>在仓库存</th><th>欠数</th><th>建议生产</th>' +
       '</tr></thead>';
     var body = list.map(function (r, i) {
       return '<tr data-bc="' + esc(r.key) + '" class="' + (r.shortage > 0 ? 'short' : '') + '">' +
@@ -1339,8 +1352,8 @@
         '<td class="left muted">' + esc(r.p.barcode) + '</td>' +
         '<td class="left">' + esc(r.p.cat) + '</td>' +
         '<td class="left">' + statusPill(r.p.status) + '</td>' +
-        '<td>' + fmt(r.tmall, 0) + '</td>' +
-        '<td>' + fmt(r.douyin, 0) + '</td>' +
+        '<td>' + fmt(r.tmall, 0) + forecastSourceTag(r.tmallHist, r.tmallFc, r.tmallForecast) + '</td>' +
+        '<td>' + fmt(r.douyin, 0) + forecastSourceTag(r.douyinHist, r.douyinFc, r.douyinForecast) + '</td>' +
         '<td>' + fmt(r.onlineOther, 0) + '</td>' +
         '<td>' + fmt(r.offlineOther, 0) + '</td>' +
         '<td>' + fmt(r.storeDemand, 0) + '<span class="num-sub">系数 ' + r.storeCoeff.toFixed(3) + '</span></td>' +
